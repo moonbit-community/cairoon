@@ -1,0 +1,145 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+fn detect_repo_root() -> String {
+  let args = @env.args()
+  if args.length() > 0 && args[0].find("/scripts/_build/") is Some(idx) {
+    return args[0][:idx].to_owned()
+  }
+  @env.current_dir().unwrap_or(".")
+}
+
+///|
+async fn discover_pkg_dirs(
+  repo_root : String,
+  rel_root : String,
+) -> Array[String] {
+  let root = "\{repo_root}/\{rel_root}"
+  if !@fs.exists(root) {
+    return []
+  }
+  let dirs : Array[String] = []
+  let prefix = "\{repo_root}/"
+  @fs.walk(root, fn(dir, files) {
+    for file in files {
+      if file == "moon.pkg" {
+        let rel = if dir.has_prefix(prefix) {
+          dir[prefix.length():].to_owned()
+        } else {
+          dir
+        }
+        dirs.push(rel)
+      }
+    }
+  })
+  dirs.sort()
+  dirs
+}
+
+///|
+fn split_command(command : String) -> Array[String] {
+  let parts : Array[String] = []
+  let buf = StringBuilder()
+  let mut in_single = false
+  for ch in command {
+    if ch == '\'' {
+      in_single = !in_single
+    } else if !in_single && (ch == ' ' || ch == '\t') {
+      if !buf.is_empty() {
+        parts.push(buf.to_string())
+        buf.reset()
+      }
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  if !buf.is_empty() {
+    parts.push(buf.to_string())
+  }
+  parts
+}
+
+///|
+async fn run(command : String, cwd~ : String) -> Unit {
+  let argv = split_command(command)
+  if argv.length() == 0 {
+    return
+  }
+  @stdio.stdout.text.write_string("\n+ \{command}\n")
+  let cmd = argv[0]
+  let args : Array[String] = []
+  for i in 1..<argv.length() {
+    args.push(argv[i])
+  }
+  let res = @process.run(
+    cmd,
+    args,
+    cwd~,
+    stdout=@process.Inherit,
+    stderr=@process.Inherit,
+    accepted_exit_code=fn(_) { true },
+  )
+  if res.exit_code != 0 {
+    @env.exit(res.exit_code)
+  }
+}
+
+///|
+fn main {
+  let repo_root = detect_repo_root()
+  let support_packages : Array[String] = []
+  if @fs.exists("\{repo_root}/src/native/moon.pkg") {
+    support_packages.push("src/native")
+  }
+  support_packages.append(discover_pkg_dirs(repo_root, "src/core"))
+  support_packages.append(discover_pkg_dirs(repo_root, "src/internal"))
+  let external_test_packages = discover_pkg_dirs(repo_root, "src/tests")
+
+  run("moon fmt --check", cwd=repo_root)
+  run(
+    "python3 -m unittest discover -s scripts/tests -p 'test_*.py'",
+    cwd=repo_root,
+  )
+  run("python3 ./scripts/check-project-layout.py", cwd=repo_root)
+  run("moon run scripts/check-source-size-budget.mbtx", cwd=repo_root)
+  run(
+    "moon run scripts/configure-cairo-constants.mbtx -- --check",
+    cwd=repo_root,
+  )
+  run("python3 ./scripts/check-ffi-ownership.py", cwd=repo_root)
+  run("python3 ./scripts/check-external-owners.py", cwd=repo_root)
+  run("moon run scripts/check-stream-cleanup.mbtx", cwd=repo_root)
+  run("python3 ./scripts/check-api-inventory.py", cwd=repo_root)
+  run("moon run scripts/check-public-docs.mbtx", cwd=repo_root)
+  run("moon run scripts/check-public-coverage.mbtx", cwd=repo_root)
+  run("python3 ./scripts/check-pycairo-test-parity.py", cwd=repo_root)
+  run("python3 ./scripts/check-reliability-ledger.py", cwd=repo_root)
+  run("moon run scripts/check-vector-backend-scenes.mbtx", cwd=repo_root)
+  run("moon check --target native --deny-warn --warn-list +73", cwd=repo_root)
+  run("moon run scripts/check-downstream-consumer.mbtx", cwd=repo_root)
+
+  for support_pkg in support_packages {
+    run(
+      "moon test \{support_pkg} --target native --deny-warn -v",
+      cwd=repo_root,
+    )
+  }
+  for test_pkg in external_test_packages {
+    run("moon test \{test_pkg} --target native --deny-warn -v", cwd=repo_root)
+  }
+
+  run("moon test --target native --deny-warn", cwd=repo_root)
+  run("moon info --target native", cwd=repo_root)
+
+  let asan_mode = @env.get_env_var("CAIROON_VERIFY_ASAN").unwrap_or("auto")
+  if asan_mode != "0" {
+    run("python3 ./scripts/sanitizers/run.py", cwd=repo_root)
+  }
+}

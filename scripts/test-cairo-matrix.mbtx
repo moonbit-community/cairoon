@@ -1,0 +1,368 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let usage_text : String =
+  #|Usage: moon run scripts/test-cairo-matrix.mbtx -- [all|host|ubuntu-24.04-system|cairo-1.15.10|cairo-1.18.4] [--no-cache] [--platform PLATFORM] [--docker-context CONTEXT]
+  #|
+  #|Runs release evidence locally. The Docker lane mounts the checkout read-only
+  #|and tests a disposable copy, so generated constants cannot modify host files.
+  #|PLATFORM must be linux/amd64 or linux/arm64. CONTEXT selects an isolated Docker
+  #|daemon, for example a Rosetta-backed Colima profile on Apple Silicon.
+  #|
+
+///|
+async fn eprintln(msg : String) -> Unit {
+  @stdio.stderr.text.write_string(msg + "\n")
+}
+
+///|
+fn detect_repo_root() -> String {
+  let args = @env.args()
+  if args.length() > 0 {
+    let arg0 = args[0]
+    match arg0.find("/scripts/_build/") {
+      Some(idx) => return arg0[:idx].to_owned()
+      None => ()
+    }
+  }
+  match @env.current_dir() {
+    Some(dir) => dir
+    None => "."
+  }
+}
+
+///|
+fn parse_mod_field(text : String, field : String) -> String? {
+  for line_view in text.split("\n") {
+    let line = line_view.trim().to_owned()
+    if line.has_prefix(field) {
+      let rest = line[field.length():].trim().to_owned()
+      if rest.has_prefix("=") {
+        let val_part = rest[1:].trim().to_owned()
+        if val_part.has_prefix("\"") {
+          let inner = val_part[1:].to_owned()
+          match inner.find("\"") {
+            Some(end_idx) => return Some(inner[:end_idx].to_owned())
+            None => ()
+          }
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+async fn run_checked(cmd : String, args : Array[String], cwd~ : String) -> Unit {
+  let res = @process.run(
+    cmd,
+    args,
+    cwd~,
+    stdout=@process.Inherit,
+    stderr=@process.Inherit,
+    accepted_exit_code=fn(_) { true },
+  )
+  if res.exit_code != 0 {
+    @env.exit(res.exit_code)
+  }
+}
+
+///|
+async fn run_host(repo_root : String) -> Unit {
+  println("\n==> host Cairo lane")
+  run_checked(
+    "moon",
+    [
+      "run",
+      repo_root + "/scripts/configure-cairo-constants.mbtx",
+      "--",
+      "--check",
+    ],
+    cwd=repo_root,
+  )
+  run_checked(
+    "moon",
+    ["run", repo_root + "/scripts/verify.mbtx"],
+    cwd=repo_root,
+  )
+}
+
+///|
+async fn prepare_release_archive(
+  repo_root : String,
+  cached_path : Ref[String],
+) -> String {
+  if cached_path.val.length() > 0 && @fs.exists(cached_path.val) {
+    return cached_path.val
+  }
+  let moon_mod_text = @fs.read_text(repo_root + "/moon.mod")
+  guard parse_mod_field(moon_mod_text, "name") is Some(module_name) &&
+    parse_mod_field(moon_mod_text, "version") is Some(module_version) else {
+    eprintln("error: could not read module name and version from moon.mod")
+    @env.exit(1)
+  }
+  let archive_name = module_name.replace(old="/", new="-") +
+    "-" +
+    module_version +
+    ".zip"
+  let archive_path = repo_root + "/_build/publish/" + archive_name
+  let pkg_res = @process.run(
+    "moon",
+    ["package", "--list"],
+    cwd=repo_root,
+    stdout=@process.Collect,
+    stderr=@process.DuplicateStdout,
+    accepted_exit_code=fn(_) { true },
+  )
+  if pkg_res.exit_code != 0 {
+    eprintln(pkg_res.stdout_text())
+    @env.exit(1)
+  }
+  if !@fs.exists(archive_path) || @fs.kind(archive_path) != @fs.Regular {
+    eprintln("error: moon package did not create " + archive_path)
+    @env.exit(1)
+  }
+  cached_path.val = archive_path
+  archive_path
+}
+
+///|
+async fn run_matrix_image(
+  repo_root : String,
+  matrix_dir : String,
+  docker_context : String,
+  docker_platform : String,
+  no_cache : Bool,
+  cached_archive : Ref[String],
+  image : String,
+  extra_build_args : Array[String],
+) -> Unit {
+  let archive_path = prepare_release_archive(repo_root, cached_archive)
+  let build_args : Array[String] = []
+  if docker_context.length() > 0 {
+    build_args.push("--context")
+    build_args.push(docker_context)
+  }
+  build_args.push("build")
+  build_args.push("--file")
+  build_args.push(matrix_dir + "/Dockerfile")
+  build_args.push("--tag")
+  build_args.push(image)
+  if docker_platform.length() > 0 {
+    build_args.push("--platform")
+    build_args.push(docker_platform)
+  }
+  for arg in extra_build_args {
+    build_args.push(arg)
+  }
+  if no_cache {
+    build_args.push("--no-cache")
+  }
+  build_args.push(matrix_dir)
+  run_checked("docker", build_args, cwd=repo_root)
+
+  let run_args : Array[String] = []
+  if docker_context.length() > 0 {
+    run_args.push("--context")
+    run_args.push(docker_context)
+  }
+  run_args.push("run")
+  run_args.push("--rm")
+  run_args.push("--init")
+  if docker_platform.length() > 0 {
+    run_args.push("--platform")
+    run_args.push(docker_platform)
+  }
+  run_args.push("--mount")
+  run_args.push("type=bind,src=" + repo_root + ",dst=/source,readonly")
+  run_args.push("--mount")
+  run_args.push(
+    "type=bind,src=" + archive_path + ",dst=/artifact/cairoon.zip,readonly",
+  )
+  run_args.push(image)
+  run_checked("docker", run_args, cwd=repo_root)
+}
+
+///|
+async fn run_cairo_lane(
+  repo_root : String,
+  matrix_dir : String,
+  docker_context : String,
+  docker_platform : String,
+  platform_image_suffix : String,
+  no_cache : Bool,
+  cached_archive : Ref[String],
+  version : String,
+  url : String,
+  sha256 : String,
+) -> Unit {
+  let image = "cairoon-local:cairo-" +
+    version +
+    "-moon-0.10.18-6c83a7f62" +
+    platform_image_suffix
+  println("\n==> Linux Cairo " + version + " lane")
+  run_matrix_image(
+    repo_root,
+    matrix_dir,
+    docker_context,
+    docker_platform,
+    no_cache,
+    cached_archive,
+    image,
+    [
+      "--build-arg",
+      "CAIRO_VERSION=" + version,
+      "--build-arg",
+      "CAIRO_URL=" + url,
+      "--build-arg",
+      "CAIRO_SHA256=" + sha256,
+    ],
+  )
+}
+
+///|
+async fn run_ubuntu_24_04_system(
+  repo_root : String,
+  matrix_dir : String,
+  docker_context : String,
+  docker_platform : String,
+  platform_image_suffix : String,
+  no_cache : Bool,
+  cached_archive : Ref[String],
+) -> Unit {
+  let image = "cairoon-local:ubuntu-24.04-system-cairo-moon-0.10.18-6c83a7f62" +
+    platform_image_suffix
+  println("\n==> Ubuntu 24.04 system Cairo lane")
+  run_matrix_image(
+    repo_root,
+    matrix_dir,
+    docker_context,
+    docker_platform,
+    no_cache,
+    cached_archive,
+    image,
+    ["--target", "system-cairo"],
+  )
+}
+
+///|
+async fn missing_option_value(opt : String) -> Unit {
+  eprintln("error: " + opt + " requires a non-empty value")
+  @stdio.stderr.text.write_string(usage_text)
+  @env.exit(2)
+}
+
+///|
+fn main {
+  let repo_root = detect_repo_root()
+  let matrix_dir = repo_root + "/scripts/matrix"
+  let all_args = @env.args()
+  let mut lane = "all"
+  let mut no_cache = false
+  let mut docker_platform = ""
+  let mut docker_context = ""
+
+  let mut i = 1
+  while i < all_args.length() {
+    let arg = all_args[i]
+    if arg == "all" ||
+      arg == "host" ||
+      arg == "ubuntu-24.04-system" ||
+      arg == "cairo-1.15.10" ||
+      arg == "cairo-1.18.4" {
+      lane = arg
+      i += 1
+    } else if arg == "--no-cache" {
+      no_cache = true
+      i += 1
+    } else if arg == "--platform" {
+      if i + 1 >= all_args.length() ||
+        all_args[i + 1].length() == 0 ||
+        all_args[i + 1].has_prefix("--") {
+        missing_option_value(arg)
+      }
+      docker_platform = all_args[i + 1]
+      i += 2
+    } else if arg.has_prefix("--platform=") {
+      docker_platform = arg[11:].to_owned()
+      if docker_platform.length() == 0 {
+        missing_option_value("--platform")
+      }
+      i += 1
+    } else if arg == "--docker-context" {
+      if i + 1 >= all_args.length() ||
+        all_args[i + 1].length() == 0 ||
+        all_args[i + 1].has_prefix("--") {
+        missing_option_value(arg)
+      }
+      docker_context = all_args[i + 1]
+      i += 2
+    } else if arg.has_prefix("--docker-context=") {
+      docker_context = arg[17:].to_owned()
+      if docker_context.length() == 0 {
+        missing_option_value("--docker-context")
+      }
+      i += 1
+    } else if arg == "-h" || arg == "--help" {
+      @stdio.stdout.text.write_string(usage_text)
+      @env.exit(0)
+    } else {
+      @stdio.stderr.text.write_string(usage_text)
+      @env.exit(2)
+    }
+  }
+
+  let platform_image_suffix = if docker_platform.length() == 0 {
+    ""
+  } else if docker_platform == "linux/amd64" || docker_platform == "linux/arm64" {
+    "-" + docker_platform.replace(old="/", new="-")
+  } else {
+    eprintln("error: unsupported Docker platform: " + docker_platform)
+    @stdio.stderr.text.write_string(usage_text)
+    @env.exit(2)
+  }
+
+  let cached_archive : Ref[String] = { val: "", }
+  let run_1_15_10 = async fn() {
+    run_cairo_lane(
+      repo_root, matrix_dir, docker_context, docker_platform, platform_image_suffix,
+      no_cache, cached_archive, "1.15.10", "https://cairographics.org/snapshots/cairo-1.15.10.tar.xz",
+      "62ca226134cf2f1fd114bea06f8b374eb37f35d8e22487eaa54d5e9428958392",
+    )
+  }
+  let run_1_18_4 = async fn() {
+    run_cairo_lane(
+      repo_root, matrix_dir, docker_context, docker_platform, platform_image_suffix,
+      no_cache, cached_archive, "1.18.4", "https://cairographics.org/releases/cairo-1.18.4.tar.xz",
+      "445ed8208a6e4823de1226a74ca319d3600e83f6369f99b14265006599c32ccb",
+    )
+  }
+
+  match lane {
+    "all" => {
+      run_host(repo_root)
+      run_1_15_10()
+      run_ubuntu_24_04_system(
+        repo_root, matrix_dir, docker_context, docker_platform, platform_image_suffix,
+        no_cache, cached_archive,
+      )
+      run_1_18_4()
+    }
+    "host" => run_host(repo_root)
+    "cairo-1.15.10" => run_1_15_10()
+    "ubuntu-24.04-system" =>
+      run_ubuntu_24_04_system(
+        repo_root, matrix_dir, docker_context, docker_platform, platform_image_suffix,
+        no_cache, cached_archive,
+      )
+    "cairo-1.18.4" => run_1_18_4()
+    _ => ()
+  }
+}

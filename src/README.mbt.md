@@ -65,7 +65,7 @@ test "README quick start draws a curve" {
 ## Current Stability
 
 cairoon is suitable for light native use when the required inventory rows are
-marked `Done`, `./scripts/check-downstream-consumer.sh` passes, and the exact
+marked `Done`, `moon run scripts/check-downstream-consumer.mbtx` passes, and the exact
 version or commit is pinned. The complete portable API scope and all 20 pinned
 pycairo test families are covered, and all 579 published declarations have
 substantive API documentation.
@@ -86,8 +86,8 @@ ASan/LSan/UBSan job. It does not represent an unimplemented portable API family,
 but it must close before a full-product claim. There is still no
 source-compatibility promise before `1.0`.
 
-Run `./scripts/test-cairo-matrix.sh ubuntu-24.04-system` without hosted CI. On
-Apple Silicon, use `./scripts/test-cairo-matrix.sh ubuntu-24.04-system --platform linux/amd64 --docker-context colima-cairoon-rosetta` with an isolated Rosetta-backed Docker daemon.
+Run `moon run scripts/test-cairo-matrix.mbtx ubuntu-24.04-system` without hosted CI. On
+Apple Silicon, use `moon run scripts/test-cairo-matrix.mbtx -- ubuntu-24.04-system --platform linux/amd64 --docker-context colima-cairoon-rosetta` with an isolated Rosetta-backed Docker daemon.
 
 The uppercase `CAIRO_VERSION*` and `HAS_*` constants are generated release
 source snapshots. When consuming the same source archive with different Cairo

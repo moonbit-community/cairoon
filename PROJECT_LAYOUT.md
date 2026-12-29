@@ -206,7 +206,7 @@ cairoon/
       test_reliability_ledger_evidence.py
       test_reliability_ledger_matrix.py
       test_sanitizer_policy.py
-    test-cairo-matrix.sh
+    test-cairo-matrix.mbtx
   src/
     moon.pkg
     README.mbt.md
@@ -547,7 +547,7 @@ glue belongs under `src/native/`; new oracle C glue belongs under
 ## Migration Order
 
 Follow this order. Each step gets its own commit and must pass
-`./scripts/verify.sh`.
+`moon run scripts/verify.mbtx`.
 
 1. **Root freeze**: completed. The layout gate rejected new root-level
    `.mbt`, `.mbt.md`, `.mbti`, `.c`, or `.h` files during the transition.
@@ -569,7 +569,7 @@ Follow this order. Each step gets its own commit and must pass
 6. **Family package probes**: started. Primitive Cairo constants now live in
    `src/core/constants`, while the public facade preserves the pycairo-style
    top-level constant names with `pub const` aliases and
-   `scripts/configure-cairo-constants.sh` updates the child package source of truth.
+   `scripts/configure-cairo-constants.mbtx` updates the child package source of truth.
    `Glyph` now lives in
    `src/core/glyph`, while the public facade exposes it with a type alias. This
    proves a pure value type can move into a support package while preserving
@@ -737,7 +737,7 @@ binding implementation.
 
 ## Verification
 
-`./scripts/verify.sh` must run `python3 ./scripts/check-project-layout.py`
+`scripts/verify.mbtx` must run `python3 ./scripts/check-project-layout.py`
 before MoonBit compilation. The layout check proves:
 
 - no source-like files have appeared in the repository root;
@@ -745,7 +745,7 @@ before MoonBit compilation. The layout check proves:
   package root cannot grow while family packages are being extracted;
 - the root and public-package-root allowlists are exact ledgers with no stale
   names left behind after a migration slice moves files into child packages;
-- `scripts/check-source-size-budget.py` keeps every checked MoonBit source or
+- `scripts/check-source-size-budget.mbtx` keeps every checked MoonBit source or
   executable-doc module, C source/header, Python module, and shell script under
   one 600-line review budget, so large oracles, facade files, test domains,
   audits, and glue families are split or re-owned deliberately instead of

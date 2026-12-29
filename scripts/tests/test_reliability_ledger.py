@@ -33,7 +33,6 @@ CONSUMER_CONTRACT_TESTS = {
 }
 
 
-
 def load_checker():
     spec = importlib.util.spec_from_file_location("check_reliability_ledger", CHECKER)
     if spec is None or spec.loader is None:
@@ -84,7 +83,7 @@ class DownstreamConsumerGateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.checker = load_checker()
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.script = pathlib.Path(self.temp_dir.name) / "consumer.sh"
+        self.script = pathlib.Path(self.temp_dir.name) / "consumer.mbtx"
         self.consumer_package = pathlib.Path(self.temp_dir.name) / "contract"
         self.consumer_package.mkdir()
 
@@ -100,7 +99,7 @@ class DownstreamConsumerGateTests(unittest.TestCase):
         missing_test: str | None = None,
     ) -> list[str]:
         markers = [
-            f"# {line}" if line == commented else line
+            f"// {line}" if line == commented else line
             for line in self.checker.DOWNSTREAM_GATE_LINES
             if line != omitted
         ]
@@ -110,10 +109,10 @@ class DownstreamConsumerGateTests(unittest.TestCase):
             if source != omitted_source
         ]
         script_lines = [
-            'consumer_package="src/contract"',
-            "consumer_sources=(",
-            *(f'  "{source}"' for source in sources),
-            ")",
+            'let consumer_package : String = "src/contract"',
+            "let consumer_sources : Array[String] = [",
+            *(f'  "{source}",' for source in sources),
+            "]",
             *markers,
         ]
         self.script.write_text("\n".join(script_lines), encoding="utf-8")
@@ -145,37 +144,37 @@ class DownstreamConsumerGateTests(unittest.TestCase):
 
     def test_missing_existing_archive_mode_fails(self) -> None:
         self.assertTrue(
-            self.check('if [[ "$#" == 2 && "$1" == "--archive" ]]; then')
+            self.check('if cli_args.length() == 2 && cli_args[0] == "--archive" {')
         )
 
     def test_existing_archive_mode_must_skip_source_repackaging(self) -> None:
-        self.assertTrue(self.check("test_source=0"))
+        self.assertTrue(self.check("test_source = false"))
 
     def test_missing_artifact_fmt_fails(self) -> None:
-        marker = 'run moon -C "$artifact_consumer_root" fmt --check "$consumer_package"'
+        marker = '["-C", artifact_consumer_root, "fmt", "--check", consumer_package],'
         self.assertTrue(self.check(marker))
 
     def test_missing_artifact_check_fails(self) -> None:
         marker = (
-            'run moon -C "$artifact_consumer_root" check "$consumer_package" '
-            "--target native --deny-warn"
+            '"-C", artifact_consumer_root, "check", consumer_package, '
+            '"--target", "native",'
         )
         self.assertTrue(self.check(marker))
 
     def test_missing_artifact_test_fails(self) -> None:
         marker = (
-            'run moon -C "$artifact_consumer_root" test "$consumer_package" '
-            "--target native --deny-warn -v"
+            '"-C", artifact_consumer_root, "test", consumer_package, '
+            '"--target", "native",'
         )
         self.assertTrue(self.check(marker))
 
     def test_missing_published_workspace_member_fails(self) -> None:
-        self.assertTrue(self.check("'  \"./published\",' \\"))
+        self.assertTrue(self.check('#|  "./published",'))
 
     def test_commented_artifact_test_fails(self) -> None:
         marker = (
-            'run moon -C "$artifact_consumer_root" test "$consumer_package" '
-            "--target native --deny-warn -v"
+            '"-C", artifact_consumer_root, "test", consumer_package, '
+            '"--target", "native",'
         )
         self.assertTrue(self.check(commented=marker))
 
@@ -195,10 +194,13 @@ class VerifyGateTests(unittest.TestCase):
     def setUp(self) -> None:
         self.checker = load_checker()
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.script = pathlib.Path(self.temp_dir.name) / "verify.sh"
+        self.script = pathlib.Path(self.temp_dir.name) / "verify.mbtx"
 
     def tearDown(self) -> None:
         self.temp_dir.cleanup()
+
+    def format_run(self, command: str) -> str:
+        return f'  run("{command}", cwd=repo_root)'
 
     def test_native_check_requires_warning_73(self) -> None:
         marker = "moon check --target native --deny-warn --warn-list +73"
@@ -206,7 +208,7 @@ class VerifyGateTests(unittest.TestCase):
         self.assertIn(marker, self.checker.VERIFY_COMMANDS)
         self.script.write_text(
             "\n".join(
-                f"run {downgraded}" if command == marker else f"run {command}"
+                self.format_run(downgraded if command == marker else command)
                 for command in self.checker.VERIFY_COMMANDS
             ),
             encoding="utf-8",
@@ -216,11 +218,11 @@ class VerifyGateTests(unittest.TestCase):
         self.assertTrue(any(marker in error for error in errors))
 
     def test_missing_public_coverage_ledger_gate_fails(self) -> None:
-        marker = "python3 ./scripts/check-public-coverage.py"
+        marker = "moon run scripts/check-public-coverage.mbtx"
         self.assertIn(marker, self.checker.VERIFY_COMMANDS)
         self.script.write_text(
             "\n".join(
-                f"run {command}"
+                self.format_run(command)
                 for command in self.checker.VERIFY_COMMANDS
                 if command != marker
             ),
@@ -231,10 +233,12 @@ class VerifyGateTests(unittest.TestCase):
         self.assertTrue(any(marker in error for error in errors))
 
     def test_commented_public_coverage_gate_fails(self) -> None:
-        marker = "python3 ./scripts/check-public-coverage.py"
+        marker = "moon run scripts/check-public-coverage.mbtx"
         self.script.write_text(
             "\n".join(
-                f"# run {command}" if command == marker else f"run {command}"
+                f"// {self.format_run(command)}"
+                if command == marker
+                else self.format_run(command)
                 for command in self.checker.VERIFY_COMMANDS
             ),
             encoding="utf-8",
@@ -244,10 +248,12 @@ class VerifyGateTests(unittest.TestCase):
         self.assertTrue(any(marker in error for error in errors))
 
     def test_inline_comment_cannot_impersonate_public_coverage_gate(self) -> None:
-        marker = "python3 ./scripts/check-public-coverage.py"
+        marker = "moon run scripts/check-public-coverage.mbtx"
         self.script.write_text(
             "\n".join(
-                f": # {command}" if command == marker else f"run {command}"
+                f'  ignore("{command}")'
+                if command == marker
+                else self.format_run(command)
                 for command in self.checker.VERIFY_COMMANDS
             ),
             encoding="utf-8",
@@ -257,12 +263,12 @@ class VerifyGateTests(unittest.TestCase):
         self.assertTrue(any(marker in error for error in errors))
 
     def test_failure_masking_cannot_impersonate_verify_gate(self) -> None:
-        marker = "python3 ./scripts/check-public-coverage.py"
+        marker = "moon run scripts/check-public-coverage.mbtx"
         self.script.write_text(
             "\n".join(
-                f"run {command} || true"
+                self.format_run(f"{command} || true")
                 if command == marker
-                else f"run {command}"
+                else self.format_run(command)
                 for command in self.checker.VERIFY_COMMANDS
             ),
             encoding="utf-8",
@@ -280,6 +286,7 @@ class VerifyGateTests(unittest.TestCase):
         with mock.patch.object(self.checker, "CI", self.script):
             errors = self.checker.check_ci_gate()
         self.assertTrue(any(sanitizer_command in error for error in errors))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,0 +1,502 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let surface_constructors : Array[(String, String)] = [
+  ("cairoon_pdf_surface.c", "cairoon_pdf_surface_create_for_stream"),
+  ("cairoon_ps_surface.c", "cairoon_ps_surface_create_for_stream"),
+  ("cairoon_svg_surface.c", "cairoon_svg_surface_create_for_stream"),
+]
+
+///|
+async fn eprintln(msg : String) -> Unit {
+  @stdio.stderr.text.write_string(msg + "\n")
+}
+
+///|
+fn detect_repo_root() -> String {
+  let args = @env.args()
+  if args.length() > 0 {
+    let arg0 = args[0]
+    match arg0.find("/scripts/_build/") {
+      Some(idx) => return arg0[:idx].to_owned()
+      None => ()
+    }
+  }
+  match @env.current_dir() {
+    Some(dir) => dir
+    None => "."
+  }
+}
+
+///|
+fn is_ws(c : UInt16) -> Bool {
+  c == ' ' || c == '\t' || c == '\r' || c == '\n'
+}
+
+///|
+fn is_word_char(c : UInt16) -> Bool {
+  (c >= 'A' && c <= 'Z') ||
+  (c >= 'a' && c <= 'z') ||
+  (c >= '0' && c <= '9') ||
+  c == '_'
+}
+
+///|
+fn skip_ws(s : String, start : Int32) -> Int32 {
+  let mut i = start
+  while i < s.length() && is_ws(s[i]) {
+    i += 1
+  }
+  i
+}
+
+///|
+fn find_from(s : String, needle : String, start : Int32) -> Int32? {
+  if start > s.length() {
+    return None
+  }
+  match s[start:].find(needle) {
+    Some(rel) => Some(start + rel)
+    None => None
+  }
+}
+
+///|
+fn extract_braced(source : String, brace : Int32) -> String? {
+  let mut depth = 0
+  for index in brace..<source.length() {
+    let ch = source[index]
+    if ch == '{' {
+      depth += 1
+    } else if ch == '}' {
+      depth -= 1
+      if depth == 0 {
+        return Some(source[brace + 1:index].to_owned())
+      }
+    }
+  }
+  None
+}
+
+///|
+fn extract_function(source : String, name : String) -> String? {
+  let mut pos = 0
+  while pos < source.length() {
+    guard find_from(source, name, pos) is Some(idx) else { return None }
+    let left_ok = idx == 0 || !is_word_char(source[idx - 1])
+    let end_name = idx + name.length()
+    let right_ok = end_name >= source.length() ||
+      !is_word_char(source[end_name])
+    if left_ok && right_ok {
+      let mut i = skip_ws(source, end_name)
+      if i < source.length() && source[i] == '(' {
+        i += 1
+        let mut ok = true
+        while i < source.length() && source[i] != ')' {
+          if source[i] == ';' || source[i] == '{' {
+            ok = false
+            break
+          }
+          i += 1
+        }
+        if ok && i < source.length() && source[i] == ')' {
+          let brace = skip_ws(source, i + 1)
+          if brace < source.length() && source[brace] == '{' {
+            return extract_braced(source, brace)
+          }
+        }
+      }
+    }
+    pos = idx + 1
+  }
+  None
+}
+
+///|
+fn block_after(body : String, marker : String, condition : String) -> String? {
+  let mut pos = 0
+  while pos < body.length() {
+    guard find_from(body, marker, pos) is Some(idx) else { return None }
+    let i1 = skip_ws(body, idx + marker.length())
+    if body[i1:].has_prefix(condition) {
+      let brace = skip_ws(body, i1 + condition.length())
+      if brace < body.length() && body[brace] == '{' {
+        return extract_braced(body, brace)
+      }
+    }
+    pos = idx + 1
+  }
+  None
+}
+
+///|
+fn condition_block(body : String, condition : String) -> String? {
+  let mut pos = 0
+  while pos < body.length() {
+    guard find_from(body, condition, pos) is Some(idx) else { return None }
+    let brace = skip_ws(body, idx + condition.length())
+    if brace < body.length() && body[brace] == '{' {
+      return extract_braced(body, brace)
+    }
+    pos = idx + 1
+  }
+  None
+}
+
+///|
+fn match_tokens_in_text(body : String, tokens : Array[String]) -> Bool {
+  if tokens.length() == 0 {
+    return true
+  }
+  let first = tokens[0]
+  let mut pos = 0
+  while pos < body.length() {
+    guard find_from(body, first, pos) is Some(idx) else { return false }
+    let left_ok = !is_word_char(first[0]) ||
+      idx == 0 ||
+      !is_word_char(body[idx - 1])
+    if left_ok {
+      let mut cur = idx + first.length()
+      let mut all_ok = true
+      for t in 1..<tokens.length() {
+        let tok = tokens[t]
+        let prev = tokens[t - 1]
+        if is_word_char(prev[prev.length() - 1]) && is_word_char(tok[0]) {
+          if cur >= body.length() || !is_ws(body[cur]) {
+            all_ok = false
+            break
+          }
+        }
+        cur = skip_ws(body, cur)
+        if !body[cur:].has_prefix(tok) {
+          all_ok = false
+          break
+        }
+        cur += tok.length()
+      }
+      if all_ok {
+        let last = tokens[tokens.length() - 1]
+        let right_ok = !is_word_char(last[last.length() - 1]) ||
+          cur >= body.length() ||
+          !is_word_char(body[cur])
+        if right_ok {
+          return true
+        }
+      }
+    }
+    pos = idx + 1
+  }
+  false
+}
+
+///|
+fn count_occurrences(haystack : String, needle : String) -> Int32 {
+  let mut count = 0
+  let mut pos = 0
+  while pos <= haystack.length() - needle.length() {
+    match find_from(haystack, needle, pos) {
+      Some(idx) => {
+        count += 1
+        pos = idx + needle.length()
+      }
+      None => break
+    }
+  }
+  count
+}
+
+///|
+fn require_order(
+  block : String?,
+  markers : Array[String],
+  location : String,
+) -> Array[String] {
+  guard block is Some(text) else {
+    return [location + ": required failure block is missing"]
+  }
+  let positions : Array[Int32] = []
+  let missing : Array[String] = []
+  for marker in markers {
+    match text.find(marker) {
+      Some(pos) => positions.push(pos)
+      None => missing.push(marker)
+    }
+  }
+  if missing.length() > 0 {
+    let errors : Array[String] = []
+    for m in missing {
+      errors.push(location + ": failure block is missing '" + m + "'")
+    }
+    return errors
+  }
+  for i in 1..<positions.length() {
+    if positions[i] < positions[i - 1] {
+      return [
+        location +
+        ": cleanup must destroy the native producer before releasing its stream state",
+      ]
+    }
+  }
+  []
+}
+
+///|
+async fn check_cleanup_helpers(native_root : String) -> Array[String] {
+  let path = native_root + "/cairoon_stream.c"
+  let source = @fs.read_text(path)
+  let errors : Array[String] = []
+  let helpers = [
+    (
+      "cairoon_stream_surface_cleanup_failure", "surface", "cairo_surface_destroy(surface);",
+    ),
+    (
+      "cairoon_stream_device_cleanup_failure", "device", "cairo_device_destroy(device);",
+    ),
+  ]
+  for item in helpers {
+    let (name, producer, destroy) = item
+    let location = path + ":" + name
+    match extract_function(source, name) {
+      None => errors.push(location + ": missing shared failure cleanup helper")
+      Some(body) => {
+        match condition_block(body, "if (" + producer + " != NULL)") {
+          Some(guard_body) =>
+            if !guard_body.contains(destroy) {
+              errors.push(
+                location + ": must null-check and destroy the native producer",
+              )
+            }
+          None =>
+            errors.push(
+              location + ": must null-check and destroy the native producer",
+            )
+        }
+        for
+          err in require_order(
+            Some(body),
+            [destroy, "cairoon_stream_state_destroy(state);"],
+            location,
+          ) {
+          errors.push(err)
+        }
+      }
+    }
+  }
+  errors
+}
+
+///|
+async fn check_attach_helpers(native_root : String) -> Array[String] {
+  let path = native_root + "/cairoon_stream.c"
+  let source = @fs.read_text(path)
+  let errors : Array[String] = []
+  let helpers = [
+    ("cairoon_stream_attach", "cairo_surface_set_user_data", "surface"),
+    ("cairoon_stream_attach_device", "cairo_device_set_user_data", "device"),
+  ]
+  for item in helpers {
+    let (name, setter, producer) = item
+    match extract_function(source, name) {
+      None => errors.push(path + ": missing " + name)
+      Some(body) => {
+        if match_tokens_in_text(body, [
+            "cairoon_stream_state_destroy", "(", "state", ")",
+          ]) {
+          errors.push(
+            path +
+            ": " +
+            name +
+            " must leave state owned by its caller on failure",
+          )
+        }
+        if !match_tokens_in_text(body, [
+            "return", setter, "(", producer, ",", "&cairoon_stream_state_key", ",",
+            "state", ",", "cairoon_stream_state_destroy", ")", ";",
+          ]) {
+          errors.push(
+            path +
+            ": " +
+            name +
+            " must return the Cairo user-data attachment status and transfer state with cairoon_stream_state_destroy",
+          )
+        }
+      }
+    }
+  }
+  errors
+}
+
+///|
+async fn check_surface_constructor(
+  path : String,
+  function_name : String,
+) -> Array[String] {
+  let source = @fs.read_text(path)
+  guard extract_function(source, function_name) is Some(body) else {
+    return [path + ": missing " + function_name]
+  }
+  let status_marker = "status = cairo_surface_status(surface);"
+  let status_block = block_after(
+    body, status_marker, "if (status != CAIRO_STATUS_SUCCESS)",
+  )
+  let attach_marker = "status = cairoon_stream_attach(surface, state);"
+  let attach_block = block_after(
+    body, attach_marker, "if (status != CAIRO_STATUS_SUCCESS)",
+  )
+  let null_block = condition_block(body, "if (surface == NULL)")
+  let cleanup = "cairoon_stream_surface_cleanup_failure(surface, state);"
+  let failure_return = "return cairoon_surface_wrap_owned(NULL);"
+  let errors : Array[String] = []
+  for
+    err in require_order(
+      null_block,
+      [cleanup, "*status_out = CAIRO_STATUS_NO_MEMORY;", failure_return],
+      path + ":" + function_name + " null-surface failure",
+    ) {
+    errors.push(err)
+  }
+  for
+    err in require_order(
+      status_block,
+      [cleanup, "*status_out = status;", failure_return],
+      path + ":" + function_name + " native-status failure",
+    ) {
+    errors.push(err)
+  }
+  for
+    err in require_order(
+      attach_block,
+      [cleanup, "*status_out = status;", failure_return],
+      path + ":" + function_name + " attach failure",
+    ) {
+    errors.push(err)
+  }
+  if count_occurrences(body, cleanup) != 3 {
+    errors.push(
+      path +
+      ":" +
+      function_name +
+      ": all three pre-transfer failures must use the shared Surface cleanup helper",
+    )
+  }
+  match (body.find(status_marker), body.find(attach_marker)) {
+    (Some(sp), Some(ap)) =>
+      if sp > ap {
+        errors.push(
+          path +
+          ":" +
+          function_name +
+          ": native status must be checked before attach",
+        )
+      }
+    _ => ()
+  }
+  errors
+}
+
+///|
+async fn check_device_constructor(native_root : String) -> Array[String] {
+  let path = native_root + "/cairoon_device.c"
+  let source = @fs.read_text(path)
+  let name = "cairoon_script_device_create_for_stream"
+  guard extract_function(source, name) is Some(body) else {
+    return [path + ": missing " + name]
+  }
+  let status_block = block_after(
+    body, "*status_out = cairo_device_status(device);", "if (*status_out != CAIRO_STATUS_SUCCESS)",
+  )
+  let attach_block = block_after(
+    body, "*status_out = cairoon_stream_attach_device(device, state);", "if (*status_out != CAIRO_STATUS_SUCCESS)",
+  )
+  let null_block = condition_block(body, "if (device == NULL)")
+  let cleanup = "cairoon_stream_device_cleanup_failure(device, state);"
+  let failure_return = "return cairoon_device_wrap_owned(NULL);"
+  let errors : Array[String] = []
+  for
+    err in require_order(
+      null_block,
+      [cleanup, "*status_out = CAIRO_STATUS_NO_MEMORY;", failure_return],
+      path + ":" + name + " null-device failure",
+    ) {
+    errors.push(err)
+  }
+  for
+    err in require_order(
+      status_block,
+      [cleanup, failure_return],
+      path + ":" + name + " native-status failure",
+    ) {
+    errors.push(err)
+  }
+  for
+    err in require_order(
+      attach_block,
+      [cleanup, failure_return],
+      path + ":" + name + " attach failure",
+    ) {
+    errors.push(err)
+  }
+  if count_occurrences(body, cleanup) != 3 {
+    errors.push(
+      path +
+      ":" +
+      name +
+      ": all three pre-transfer failures must use the shared Device cleanup helper",
+    )
+  }
+  errors
+}
+
+///|
+fn main {
+  let all_args = @env.args()
+  let mut native_root = detect_repo_root() + "/src/native"
+  let mut i = 1
+  while i < all_args.length() {
+    let arg = all_args[i]
+    if arg == "--native-root" && i + 1 < all_args.length() {
+      native_root = all_args[i + 1]
+      i += 2
+    } else if arg == "--help" || arg == "-h" {
+      println(
+        "Usage: moon run scripts/check-stream-cleanup.mbtx [-- --native-root DIR]",
+      )
+      @env.exit(0)
+    } else {
+      eprintln("error: unknown argument: " + arg)
+      @env.exit(2)
+    }
+  }
+
+  let errors : Array[String] = []
+  for err in check_cleanup_helpers(native_root) {
+    errors.push(err)
+  }
+  for err in check_attach_helpers(native_root) {
+    errors.push(err)
+  }
+  for item in surface_constructors {
+    let (filename, func_name) = item
+    for
+      err in check_surface_constructor(native_root + "/" + filename, func_name) {
+      errors.push(err)
+    }
+  }
+  for err in check_device_constructor(native_root) {
+    errors.push(err)
+  }
+
+  if errors.length() > 0 {
+    for err in errors {
+      eprintln(err)
+    }
+    @env.exit(1)
+  }
+  println("Stream constructor cleanup order and callback-state ownership ok")
+}

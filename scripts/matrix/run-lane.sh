@@ -29,12 +29,12 @@ fi
 printf 'Matrix lane: Linux, Cairo %s\n' "$actual_cairo"
 moon version --all
 moon update
-./scripts/check-downstream-consumer.sh --archive /artifact/cairoon.zip
-./scripts/configure-cairo-constants.sh
-python3 ./scripts/check-public-coverage.py --analyze
+moon run scripts/check-downstream-consumer.mbtx -- --archive /artifact/cairoon.zip
+moon run scripts/configure-cairo-constants.mbtx
+moon run scripts/check-public-coverage.mbtx -- --analyze
 
 CAIROON_VERIFY_ASAN=1 \
 CAIROON_ASAN_CC=clang \
 CAIROON_ASAN_AR=llvm-ar \
 CAIROON_SANITIZER_LEAKS=on \
-./scripts/verify.sh
+moon run scripts/verify.mbtx

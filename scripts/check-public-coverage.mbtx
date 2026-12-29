@@ -1,0 +1,594 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let allowed_categories : Array[String] = [
+  "backend-dependent-output", "defensive-native-value", "linked-cairo-version", "native-result-invariant",
+  "platform-backend", "platform-status",
+]
+
+///|
+struct CoverageException {
+  path : String
+  symbol : String
+  code : String
+  category : String
+  reason : String
+  scope : String
+}
+
+///|
+fn CoverageException::fk(self : CoverageException) -> String {
+  "\{self.path}::\{self.symbol}::\{self.code}"
+}
+
+///|
+async fn eprintln(msg : String) -> Unit {
+  @stdio.stderr.text.write_string("\{msg}\n")
+}
+
+///|
+fn is_ws(c : UInt16) -> Bool {
+  c == ' ' || c == '\t' || c == '\r' || c == '\n'
+}
+
+///|
+fn is_ident(c : UInt16) -> Bool {
+  (c >= 'A' && c <= 'Z') ||
+  (c >= 'a' && c <= 'z') ||
+  (c >= '0' && c <= '9') ||
+  c == '_'
+}
+
+///|
+fn skip_ws(s : String, start : Int32) -> Int32 {
+  let mut i = start
+  while i < s.length() && is_ws(s[i]) {
+    i += 1
+  }
+  i
+}
+
+///|
+fn split_lines(text : String) -> Array[String] {
+  if text.length() == 0 {
+    return []
+  }
+  let end = if text.has_suffix("\r\n") {
+    text.length() - 2
+  } else if text.has_suffix("\n") || text.has_suffix("\r") {
+    text.length() - 1
+  } else {
+    text.length()
+  }
+  text[:end]
+  .split("\n")
+  .map(fn(v) { v.trim_end(chars="\r").to_owned() })
+  .collect()
+}
+
+///|
+fn normalize_code(code : String) -> String {
+  let parts : Array[String] = []
+  let mut i = 0
+  while i < code.length() {
+    i = skip_ws(code, i)
+    let start = i
+    while i < code.length() && !is_ws(code[i]) {
+      i += 1
+    }
+    if i > start {
+      parts.push(code[start:i].to_owned())
+    }
+  }
+  parts.join(" ")
+}
+
+///|
+fn safe_source_path(root : String, rel : String) -> String raise Failure {
+  if rel.has_prefix("/") ||
+    rel.contains("\\") ||
+    rel.split("/").any(fn(p) { p == ".." }) {
+    fail("coverage path escapes repository: \{rel}")
+  }
+  "\{root}/\{rel}"
+}
+
+///|
+fn enclosing_symbol(
+  lines : Array[String],
+  line_no : Int32,
+) -> String raise Failure {
+  for step in 0..<line_no {
+    let line = lines[line_no - 1 - step]
+    let mut i = skip_ws(line, 0)
+    if line[i:].has_prefix("pub") {
+      let mut after = i + 3
+      if after < line.length() && line[after] == '(' {
+        guard line[after + 1:].find(")") is Some(rel) else { continue }
+        after = after + 2 + rel
+      }
+      if after < line.length() && is_ws(line[after]) {
+        i = skip_ws(line, after)
+      }
+    }
+    guard line[i:].has_prefix("fn") else { continue }
+    i += 2
+    if i < line.length() && line[i] == '[' {
+      guard line[i + 1:].find("]") is Some(rel) else { continue }
+      i = i + 2 + rel
+    }
+    guard i < line.length() && is_ws(line[i]) else { continue }
+    i = skip_ws(line, i)
+    guard i < line.length() &&
+      is_ident(line[i]) &&
+      !(line[i] >= '0' && line[i] <= '9') else {
+      continue
+    }
+    let start = i
+    while i < line.length() && is_ident(line[i]) {
+      i += 1
+    }
+    if i + 2 < line.length() &&
+      line[i] == ':' &&
+      line[i + 1] == ':' &&
+      is_ident(line[i + 2]) &&
+      !(line[i + 2] >= '0' && line[i + 2] <= '9') {
+      let mut j = i + 3
+      while j < line.length() && is_ident(line[j]) {
+        j += 1
+      }
+      return line[start:j].to_owned()
+    }
+    return line[start:i].to_owned()
+  }
+  fail("line \{line_no} has no enclosing MoonBit function")
+}
+
+///|
+fn parse_uint_exact(s : String) -> Int32? {
+  guard s.length() > 0 else { return None }
+  let mut val = 0
+  for ch in s {
+    guard ch >= '0' && ch <= '9' else { return None }
+    val = val * 10 + (ch.to_int() - '0'.to_int())
+  }
+  Some(val)
+}
+
+///|
+fn parse_cairo_version(raw : String) -> (Int32, Int32, Int32) raise Failure {
+  let t = raw.trim().to_owned()
+  let mut i = 0
+  let nums : Array[Int32] = []
+  for p in 0..<3 {
+    let s = i
+    while i < t.length() && t[i] >= '0' && t[i] <= '9' {
+      i += 1
+    }
+    guard parse_uint_exact(t[s:i].to_owned()) is Some(n) else {
+      fail("invalid Cairo version from pkg-config: '\{t}'")
+    }
+    nums.push(n)
+    if p < 2 {
+      guard i < t.length() && t[i] == '.' else {
+        fail("invalid Cairo version from pkg-config: '\{t}'")
+      }
+      i += 1
+    }
+  }
+  guard i >= t.length() || t[i] == '.' || t[i] == '-' else {
+    fail("invalid Cairo version from pkg-config: '\{t}'")
+  }
+  (nums[0], nums[1], nums[2])
+}
+
+///|
+fn parse_scope(
+  scope : String,
+) -> Array[Array[(String, (Int32, Int32, Int32))]]? raise Failure {
+  if scope == "all" {
+    return None
+  }
+  let alts : Array[Array[(String, (Int32, Int32, Int32))]] = []
+  for cv in scope.split("|") {
+    let clause = cv.to_owned()
+    if clause.length() == 0 {
+      fail("unknown version scope '\{scope}'")
+    }
+    let terms : Array[(String, (Int32, Int32, Int32))] = []
+    for tv in clause.split(",") {
+      let term = tv.to_owned()
+      guard term.has_prefix("cairo") else {
+        fail("unknown version scope '\{scope}'")
+      }
+      let rest = term[5:].to_owned()
+      let (op, vs) = match rest {
+        [.. ">=", .. vs] => (">=", vs.to_owned())
+        [.. "==", .. vs] => ("==", vs.to_owned())
+        [.. "!=", .. vs] => ("!=", vs.to_owned())
+        [.. "<", .. vs] => ("<", vs.to_owned())
+        _ => fail("unknown version scope '\{scope}'")
+      }
+      let ps = vs.split(".").map(fn(v) { v.to_owned() }).collect()
+      guard ps.length() == 3 &&
+        parse_uint_exact(ps[0]) is Some(a) &&
+        parse_uint_exact(ps[1]) is Some(b) &&
+        parse_uint_exact(ps[2]) is Some(c) else {
+        fail("unknown version scope '\{scope}'")
+      }
+      terms.push((op, (a, b, c)))
+    }
+    alts.push(terms)
+  }
+  Some(alts)
+}
+
+///|
+fn scope_applies(
+  scope : String,
+  ver : (Int32, Int32, Int32),
+) -> Bool raise Failure {
+  guard parse_scope(scope) is Some(clauses) else { return true }
+  clauses
+  .iter()
+  .any(fn(clause) {
+    clause
+    .iter()
+    .all(fn(t) {
+      let c = ver.compare(t.1)
+      match t.0 {
+        "<" => c < 0
+        ">=" => c >= 0
+        "==" => c == 0
+        _ => c != 0
+      }
+    })
+  })
+}
+
+///|
+async fn parse_coverage_report(report : String, root : String) -> Array[String] {
+  let mut cur_path : String? = None
+  let mut declared = 0
+  let mut parsed = 0
+  let cache : Map[String, Array[String]] = Map([])
+  let actual : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for rline in split_lines(report) {
+    let marker = " uncovered line(s) in "
+    if rline.find(marker) is Some(idx) &&
+      rline.has_suffix(":") &&
+      parse_uint_exact(rline[:idx].to_owned()) is Some(count) {
+      let path = rline[idx + marker.length():rline.length() - 1].to_owned()
+      if path.length() > 0 {
+        if cur_path is Some(prev) && parsed != declared {
+          fail(
+            "\{prev}: coverage heading declares \{declared} uncovered lines but parsed \{parsed}",
+          )
+        }
+        declared = count
+        cur_path = Some(path)
+        parsed = 0
+        continue
+      }
+    }
+    let trimmed = rline.trim_end().to_owned()
+    let row_opt : (Int32, String)? = if trimmed.has_suffix("<-- UNCOVERED") {
+      let before = trimmed[:trimmed.length() - 13].to_owned()
+      let mut i = skip_ws(before, 0)
+      let ns = i
+      while i < before.length() && before[i] >= '0' && before[i] <= '9' {
+        i += 1
+      }
+      if i > ns &&
+        i < before.length() &&
+        is_ws(before[i]) &&
+        parse_uint_exact(before[ns:i].to_owned()) is Some(ln) {
+        Some((ln, before[i:].trim().to_owned()))
+      } else {
+        None
+      }
+    } else {
+      None
+    }
+    guard row_opt is Some((line_no, raw_code)) else {
+      let mut pos = 0
+      while rline[pos:].find("<--") is Some(rel) {
+        let after = skip_ws(rline, pos + rel + 3)
+        if rline[after:].has_prefix("UNCOVERED") &&
+          (after + 9 >= rline.length() || !is_ident(rline[after + 9])) {
+          fail("malformed uncovered source line: '\{rline}'")
+        }
+        pos = pos + rel + 3
+      }
+      continue
+    }
+    guard cur_path is Some(cur) else {
+      fail("uncovered source line appeared before a file heading")
+    }
+    if !(cur.has_prefix("src/") &&
+      cur.has_suffix(".mbt") &&
+      cur.length() > 8 &&
+      !cur[4:].contains("/")) {
+      fail("coverage report path is outside public facade: '\{cur}'")
+    }
+    let rcode = normalize_code(raw_code)
+    let lines = match cache.get(cur) {
+      Some(ls) => ls
+      None => {
+        let ls = split_lines(@fs.read_text(safe_source_path(root, cur)))
+        cache[cur] = ls
+        ls
+      }
+    }
+    if line_no < 1 || line_no > lines.length() {
+      fail("\{cur}:\{line_no}: line is outside the source file")
+    }
+    let scode = normalize_code(lines[line_no - 1])
+    if scode != rcode {
+      fail(
+        "\{cur}:\{line_no}: report/source mismatch: '\{rcode}' != '\{scode}'",
+      )
+    }
+    let fk = "\{cur}::\{enclosing_symbol(lines, line_no)}::\{scode}"
+    if seen.contains(fk) {
+      fail("coverage report contains duplicate stable keys")
+    }
+    seen[fk] = true
+    actual.push(fk)
+    parsed += 1
+  }
+  if cur_path is Some(prev) && parsed != declared {
+    fail(
+      "\{prev}: coverage heading declares \{declared} uncovered lines but parsed \{parsed}",
+    )
+  }
+  actual
+}
+
+///|
+async fn parse_ledger(path : String) -> Array[CoverageException] {
+  let entries : Array[CoverageException] = []
+  let seen : Map[String, Bool] = Map([])
+  let lines = split_lines(@fs.read_text(path))
+  for idx in 0..<lines.length() {
+    let line = lines[idx]
+    let trimmed = line.trim().to_owned()
+    if trimmed.length() == 0 || trimmed.has_prefix("#") {
+      continue
+    }
+    let fields = line.split("\t").map(fn(v) { v.to_owned() }).collect()
+    if fields.length() != 6 {
+      fail(
+        "\{path}:\{idx + 1}: expected six tab-separated fields, got \{fields.length()}",
+      )
+    }
+    let entry : CoverageException = {
+      path: fields[0],
+      symbol: fields[1],
+      code: normalize_code(fields[2]),
+      category: fields[3],
+      scope: fields[4],
+      reason: fields[5].trim().to_owned(),
+    }
+    let fk = entry.fk()
+    if seen.contains(fk) {
+      fail("\{path}:\{idx + 1}: duplicate coverage key \{fk}")
+    }
+    seen[fk] = true
+    entries.push(entry)
+  }
+  entries
+}
+
+///|
+async fn check_ledger(
+  entries : Array[CoverageException],
+  root : String,
+) -> Array[String] {
+  let errors : Array[String] = []
+  let seen : Map[String, Bool] = Map([])
+  for entry in entries {
+    let fk = entry.fk()
+    if seen.contains(fk) {
+      errors.push("duplicate coverage key: \{fk}")
+    }
+    seen[fk] = true
+    if !allowed_categories.contains(entry.category) {
+      errors.push("\{fk}: unknown exception category '\{entry.category}'")
+    }
+    ignore(parse_scope(entry.scope)) catch {
+      Failure(e) => errors.push("\{fk}: \{e}")
+    }
+    if entry.reason.length() < 20 {
+      errors.push("\{fk}: exception reason is not substantive")
+    }
+    if !(entry.path.has_prefix("src/") &&
+      entry.path.has_suffix(".mbt") &&
+      entry.path.length() > 8 &&
+      !entry.path[4:].contains("/")) {
+      errors.push("\{fk}: source is outside public facade src/*.mbt")
+      continue
+    }
+    try {
+      let full = safe_source_path(root, entry.path)
+      let mut count = 0
+      if @fs.exists(full) && @fs.kind(full) == @fs.Regular {
+        let lines = split_lines(@fs.read_text(full))
+        for idx in 0..<lines.length() {
+          if normalize_code(lines[idx]) == entry.code &&
+            enclosing_symbol(lines, idx + 1) == entry.symbol {
+            count += 1
+          }
+        }
+      }
+      match count {
+        0 => errors.push("\{fk}: source anchor no longer exists")
+        1 => ()
+        n => errors.push("\{fk}: source anchor is not unique (\{n} matches)")
+      }
+    } catch {
+      Failure(e) => errors.push("\{fk}: cannot validate source anchor: \{e}")
+      e => errors.push("\{fk}: cannot validate source anchor: \{e}")
+    }
+  }
+  errors
+}
+
+///|
+async fn run_cmd(
+  cmd : String,
+  args : Array[String],
+  cwd : String,
+) -> @process.ProcessResult {
+  @process.run(
+    cmd,
+    args,
+    cwd~,
+    stdout=@process.Collect,
+    stderr=@process.Collect,
+    accepted_exit_code=fn(_) { true },
+  )
+}
+
+///|
+async fn run_main() -> Unit {
+  let all_args = @env.args()
+  let mut analyze = false
+  let mut repo_root = if all_args.length() > 0 &&
+    all_args[0].find("/scripts/_build/") is Some(idx) {
+    all_args[0][:idx].to_owned()
+  } else {
+    @env.current_dir().unwrap_or(".")
+  }
+  let mut ledger_path = ""
+  let mut report_file = ""
+  let mut ver_ov = ""
+  let mut i = 1
+  while i < all_args.length() {
+    match (all_args[i], all_args.get(i + 1)) {
+      ("--analyze", _) => analyze = true
+      ("--root", Some(v)) => {
+        repo_root = v
+        i += 1
+      }
+      ("--ledger", Some(v)) => {
+        ledger_path = v
+        i += 1
+      }
+      ("--report-file", Some(v)) => {
+        report_file = v
+        i += 1
+      }
+      ("--cairo-version", Some(v)) => {
+        ver_ov = v
+        i += 1
+      }
+      ("--help" | "-h", _) => {
+        println(
+          "Usage: moon run scripts/check-public-coverage.mbtx [-- --analyze]",
+        )
+        @env.exit(0)
+      }
+      (arg, _) => {
+        eprintln("error: unknown argument: \{arg}")
+        @env.exit(2)
+      }
+    }
+    i += 1
+  }
+  if ledger_path.length() == 0 {
+    ledger_path = "\{repo_root}/scripts/public-coverage-exceptions.tsv"
+  }
+  let entries = parse_ledger(ledger_path)
+  let lerrs = check_ledger(entries, repo_root)
+  if lerrs.length() > 0 {
+    for e in lerrs {
+      eprintln(e)
+    }
+    @env.exit(1)
+  }
+  if !analyze {
+    println(
+      "Public coverage ledger ok; \{entries.length()} source anchors are current",
+    )
+    return
+  }
+  let raw_ver = if ver_ov.length() > 0 {
+    ver_ov
+  } else {
+    let res = run_cmd("pkg-config", ["--modversion", "cairo"], repo_root)
+    if res.exit_code != 0 {
+      let d = res.stderr_text().trim().to_owned()
+      let detail = if d.length() > 0 {
+        d
+      } else {
+        "pkg-config failed without diagnostics"
+      }
+      fail("cannot determine linked Cairo version: \{detail}")
+    }
+    res.stdout_text()
+  }
+  let cver = parse_cairo_version(raw_ver)
+  let expected : Array[CoverageException] = []
+  for entry in entries {
+    if scope_applies(entry.scope, cver) {
+      expected.push(entry)
+    }
+  }
+  let report_text = if report_file.length() > 0 {
+    @fs.read_text(report_file)
+  } else {
+    let res = run_cmd(
+      "moon",
+      ["coverage", "analyze", "-p", "CAIMEOX/cairoon"],
+      repo_root,
+    )
+    if res.exit_code != 0 {
+      @stdio.stdout.text.write_string(res.stdout_text())
+      @stdio.stderr.text.write_string(res.stderr_text())
+      @env.exit(res.exit_code)
+    }
+    res.stdout_text()
+  }
+  let actual = parse_coverage_report(report_text, repo_root)
+  let aset = Map::from_iter(actual.iter().map(fn(fk) { (fk, true) }))
+  let eset = Map::from_iter(expected.iter().map(fn(e) { (e.fk(), true) }))
+  let unexp = aset.keys().filter(fn(fk) { !eset.contains(fk) }).collect()
+  let stale = eset.keys().filter(fn(fk) { !aset.contains(fk) }).collect()
+  unexp.sort()
+  stale.sort()
+  if unexp.length() > 0 || stale.length() > 0 {
+    for fk in unexp {
+      eprintln("unexpected uncovered line: \{fk}")
+    }
+    for fk in stale {
+      eprintln("stale coverage exception: \{fk}")
+    }
+    @env.exit(1)
+  }
+  println(
+    "Public package coverage ok; \{actual.length()} intentional uncovered lines match the Cairo \{cver.0}.\{cver.1}.\{cver.2} profile",
+  )
+}
+
+///|
+fn main {
+  run_main() catch {
+    Failure(e) => {
+      eprintln(e)
+      @env.exit(1)
+    }
+    e => {
+      eprintln(e.to_string())
+      @env.exit(1)
+    }
+  }
+}

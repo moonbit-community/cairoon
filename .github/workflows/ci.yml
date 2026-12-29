@@ -58,12 +58,12 @@ jobs:
           pkg-config --modversion cairo
 
       - name: Configure generated Cairo constants
-        run: scripts/configure-cairo-constants.sh
+        run: moon run scripts/configure-cairo-constants.mbtx
 
       - name: Run native reliability gate
         env:
           CAIROON_VERIFY_ASAN: "0"
-        run: ./scripts/verify.sh
+        run: moon run scripts/verify.mbtx
 
   asan:
     name: asan (ubuntu)
@@ -94,7 +94,7 @@ jobs:
           pkg-config --modversion cairo
 
       - name: Configure generated Cairo constants
-        run: scripts/configure-cairo-constants.sh
+        run: moon run scripts/configure-cairo-constants.mbtx
 
       - name: Run ASan, LSan, and UBSan package gate
         env:

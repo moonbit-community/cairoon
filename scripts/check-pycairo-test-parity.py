@@ -400,7 +400,7 @@ def main() -> int:
     ledger_dir = (args.ledger_dir or repo_root / "scripts/parity").resolve()
     public_api_path = (args.public_api or repo_root / "src/pkg.generated.mbti").resolve()
     inventory_path = (args.inventory or repo_root / "API_INVENTORY.md").resolve()
-    verify_path = (args.verify_script or repo_root / "scripts/verify.sh").resolve()
+    verify_path = (args.verify_script or repo_root / "scripts/verify.mbtx").resolve()
     source_marker = upstream_root.joinpath(*PYCAIRO_SOURCE_MARKER.parts)
     require_source = args.require_source or source_marker.is_file()
     ledger_paths = (

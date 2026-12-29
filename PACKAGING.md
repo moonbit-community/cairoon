@@ -60,7 +60,7 @@ The repository carries an isolated consumer module under
 `integration/moon.work`. Run the executable gate with:
 
 ```sh
-./scripts/check-downstream-consumer.sh
+moon run scripts/check-downstream-consumer.mbtx
 ```
 
 The gate checks formatting and native compilation only for the consumer
@@ -75,7 +75,7 @@ needed to compile and link the public module. Temporary files are always
 removed. `scripts/check-publication-archive.py` checks every member's CRC,
 rejects unsafe paths, and inspects the actual zip names for `integration/`.
 The exact-Cairo Docker lanes pass the unmodified host-generated zip to
-`scripts/check-downstream-consumer.sh --archive PATH`, proving that no release
+`moon run scripts/check-downstream-consumer.mbtx -- --archive PATH`, proving that no release
 artifact has captured the producer's include or library paths.
 
 The archive portability guarantee covers C-stub compilation, linking, and the
@@ -144,7 +144,7 @@ fastest downstream contract check.
 Use:
 
 ```sh
-./scripts/verify.sh
+moon run scripts/verify.mbtx
 ```
 
 The gate runs formatting, Cairo build-protocol and generated-constant checks,
@@ -168,16 +168,16 @@ set `ASAN_OPTIONS=detect_leaks=0` on Linux release evidence.
 Run the exact local Cairo compatibility lanes before release:
 
 ```sh
-./scripts/test-cairo-matrix.sh ubuntu-24.04-system
-./scripts/test-cairo-matrix.sh cairo-1.15.10
-./scripts/test-cairo-matrix.sh cairo-1.18.4
+moon run scripts/test-cairo-matrix.mbtx ubuntu-24.04-system
+moon run scripts/test-cairo-matrix.mbtx cairo-1.15.10
+moon run scripts/test-cairo-matrix.mbtx cairo-1.18.4
 ```
 
 On Apple Silicon, the system lane can be replayed as x86_64 through an isolated
 Rosetta-backed context:
 
 ```sh
-./scripts/test-cairo-matrix.sh ubuntu-24.04-system \
+moon run scripts/test-cairo-matrix.mbtx -- ubuntu-24.04-system \
   --platform linux/amd64 \
   --docker-context colima-cairoon-rosetta
 ```
@@ -231,9 +231,9 @@ unsuppressed.
    must retain its structurally named C payload/finalizer, complete release
    actions, and an unconditional top-level 1000-iteration lifetime-package
    stress path in `scripts/lifetime/owners.json`.
-6. Run `scripts/configure-cairo-constants.sh --check`, then confirm no
+6. Run `moon run scripts/configure-cairo-constants.mbtx -- --check`, then confirm no
    `moon.pkg` contains concrete Cairo paths or `cc-link-flags`.
-7. Run `./scripts/verify.sh`; the release cannot proceed if this fails.
+7. Run `moon run scripts/verify.mbtx`; the release cannot proceed if this fails.
 8. Run `git diff -- pkg.generated.mbti` after `moon info --target native`.
    Public API changes must be intentional and documented.
 9. Update the concise current ledgers in `API_INVENTORY.md`, `AUDIT.md`, and
@@ -249,10 +249,10 @@ unsuppressed.
     member set must exactly match every publishable non-hidden checkout file,
     and every member must be byte-identical; missing, altered, or extra members,
     including directory-only entries, are forbidden.
-13. Run `./scripts/check-downstream-consumer.sh`; all six workflows must pass
+13. Run `moon run scripts/check-downstream-consumer.mbtx`; all six workflows must pass
    against both the source checkout and extracted publication zip, and
    `integration/` must remain outside the archive.
-14. Run `python3 scripts/check-publish-dry-run.py`. The wrapper internally fixes
+14. Run `moon run scripts/check-publish-dry-run.mbtx`. The wrapper internally fixes
     the command to `moon publish --dry-run` and requires both package checks,
     one complete exact registry status-202/no-change line, and matching package
     identity. Current Moon may return status 255 only with its exact trailing
@@ -274,8 +274,8 @@ The repository ships `.github/workflows/ci.yml`. It runs:
 Custom CI should install Cairo, `pkg-config`, and Python 3, then run:
 
 ```sh
-scripts/configure-cairo-constants.sh
-./scripts/verify.sh
+moon run scripts/configure-cairo-constants.mbtx
+moon run scripts/verify.mbtx
 ```
 
 If the CI image lacks a sanitizer-capable compiler, set `CAIROON_VERIFY_ASAN=0`

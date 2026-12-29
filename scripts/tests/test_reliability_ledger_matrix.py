@@ -43,7 +43,7 @@ class LocalMatrixGateTests(unittest.TestCase):
         self.checker = load_checker()
         self.temp_dir = tempfile.TemporaryDirectory()
         self.root = pathlib.Path(self.temp_dir.name)
-        self.matrix = self.root / "scripts" / "test-cairo-matrix.sh"
+        self.matrix = self.root / "scripts" / "test-cairo-matrix.mbtx"
         self.lane = self.root / "scripts" / "matrix" / "run-lane.sh"
         self.dockerfile = self.root / "scripts" / "matrix" / "Dockerfile"
         self.sanitizer = self.root / "scripts" / "sanitizers" / "run.py"
@@ -55,14 +55,14 @@ class LocalMatrixGateTests(unittest.TestCase):
             "cairo-1.15.10\n"
             "cairo-1.18.4\n"
             "ubuntu-24.04-system\n"
-            "--target system-cairo\n"
+            '["--target", "system-cairo"]\n'
             "--platform\n"
             "--docker-context\n"
-            'build+=(--platform "$docker_platform")\n'
-            'run+=(--platform "$docker_platform")\n'
+            'build_args.push("--platform")\n'
+            'run_args.push("--platform")\n'
             "platform_image_suffix\n"
             "CAIROON_SANITIZER_LEAKS=on\n"
-            "moon package --list\n"
+            '["package", "--list"]\n'
             "dst=/artifact/cairoon.zip,readonly\n",
             encoding="utf-8",
         )
@@ -133,21 +133,21 @@ class LocalMatrixGateTests(unittest.TestCase):
 
     def test_matrix_lane_requires_instrumented_public_coverage(self) -> None:
         errors = self.check(
-            "./scripts/check-downstream-consumer.sh --archive /artifact/cairoon.zip\n"
-            "./scripts/verify.sh\n"
+            "moon run scripts/check-downstream-consumer.mbtx -- --archive /artifact/cairoon.zip\n"
+            "moon run scripts/verify.mbtx\n"
         )
         self.assertTrue(any("--analyze" in error for error in errors))
 
     def test_matrix_requires_ubuntu_system_cairo_lane_contract(self) -> None:
         lane_text = (
-            "./scripts/check-downstream-consumer.sh --archive "
+            "moon run scripts/check-downstream-consumer.mbtx -- --archive "
             "/artifact/cairoon.zip\n"
-            "python3 ./scripts/check-public-coverage.py --analyze\n"
-            "./scripts/verify.sh\n"
+            "moon run scripts/check-public-coverage.mbtx -- --analyze\n"
+            "moon run scripts/verify.mbtx\n"
         )
         mutations = (
             (self.matrix, "ubuntu-24.04-system"),
-            (self.matrix, "--target system-cairo"),
+            (self.matrix, '["--target", "system-cairo"]'),
             (self.dockerfile, "AS matrix-base"),
             (self.dockerfile, "FROM lane-runner AS system-cairo"),
             (self.dockerfile, "FROM matrix-base AS exact-cairo"),
@@ -204,17 +204,17 @@ class LocalMatrixGateTests(unittest.TestCase):
 
     def test_matrix_lane_accepts_active_instrumented_public_coverage(self) -> None:
         errors = self.check(
-            "./scripts/check-downstream-consumer.sh --archive /artifact/cairoon.zip\n"
-            "python3 ./scripts/check-public-coverage.py --analyze\n"
-            "./scripts/verify.sh\n"
+            "moon run scripts/check-downstream-consumer.mbtx -- --archive /artifact/cairoon.zip\n"
+            "moon run scripts/check-public-coverage.mbtx -- --analyze\n"
+            "moon run scripts/verify.mbtx\n"
         )
         self.assertEqual(errors, [])
 
     def test_matrix_lane_rejects_commented_instrumented_coverage(self) -> None:
         errors = self.check(
-            "./scripts/check-downstream-consumer.sh --archive /artifact/cairoon.zip\n"
-            ": # python3 ./scripts/check-public-coverage.py --analyze\n"
-            "./scripts/verify.sh\n"
+            "moon run scripts/check-downstream-consumer.mbtx -- --archive /artifact/cairoon.zip\n"
+            ": # moon run scripts/check-public-coverage.mbtx -- --analyze\n"
+            "moon run scripts/verify.mbtx\n"
         )
         self.assertTrue(any("--analyze" in error for error in errors))
 
@@ -227,16 +227,16 @@ class LocalMatrixGateTests(unittest.TestCase):
             encoding="utf-8",
         )
         errors = self.check(
-            "./scripts/check-downstream-consumer.sh --archive /artifact/cairoon.zip\n"
-            "python3 ./scripts/check-public-coverage.py --analyze\n"
-            "./scripts/verify.sh\n"
+            "moon run scripts/check-downstream-consumer.mbtx -- --archive /artifact/cairoon.zip\n"
+            "moon run scripts/check-public-coverage.mbtx -- --analyze\n"
+            "moon run scripts/verify.mbtx\n"
         )
         self.assertTrue(any("validate_ubsan_probe" in error for error in errors))
 
     def test_matrix_lane_requires_unmodified_archive_consumer(self) -> None:
         errors = self.check(
-            "python3 ./scripts/check-public-coverage.py --analyze\n"
-            "./scripts/verify.sh\n"
+            "moon run scripts/check-public-coverage.mbtx -- --analyze\n"
+            "moon run scripts/verify.mbtx\n"
         )
         self.assertTrue(any("--archive" in error for error in errors))
 

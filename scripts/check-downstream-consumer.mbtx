@@ -1,0 +1,291 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let consumer_package : String = "src/contract"
+
+///|
+let consumer_sources : Array[String] = [
+  "image_render_test.mbt", "mapped_lifecycle_test.mbt", "value_error_test.mbt", "stream_helpers_test.mbt",
+  "png_stream_test.mbt", "pdf_stream_test.mbt",
+]
+
+///|
+let usage_text : String =
+  #|Usage: moon run scripts/check-downstream-consumer.mbtx [-- --archive PATH]
+  #|
+  #|Without arguments, package the current checkout and test both source and archive
+  #|consumers. With --archive, test that existing archive without reconfiguring it.
+  #|
+
+///|
+async fn eprintln(msg : String) -> Unit {
+  @stdio.stderr.text.write_string(msg + "\n")
+}
+
+///|
+fn detect_repo_root() -> String {
+  let args = @env.args()
+  if args.length() > 0 {
+    let arg0 = args[0]
+    match arg0.find("/scripts/_build/") {
+      Some(idx) => return arg0[:idx].to_owned()
+      None => ()
+    }
+  }
+  match @env.current_dir() {
+    Some(dir) => dir
+    None => "."
+  }
+}
+
+///|
+fn parse_mod_field(text : String, field : String) -> String? {
+  for line_view in text.split("\n") {
+    let line = line_view.trim().to_owned()
+    if line.has_prefix(field) {
+      let rest = line[field.length():].trim().to_owned()
+      if rest.has_prefix("=") {
+        let val_part = rest[1:].trim().to_owned()
+        if val_part.has_prefix("\"") {
+          let inner = val_part[1:].to_owned()
+          match inner.find("\"") {
+            Some(end_idx) => return Some(inner[:end_idx].to_owned())
+            None => ()
+          }
+        }
+      }
+    }
+  }
+  None
+}
+
+///|
+fn has_integration_leak(listing : String) -> Bool {
+  for line_view in listing.split("\n") {
+    let mut line = line_view.trim().to_owned()
+    if line.has_prefix("./") {
+      line = line[2:].to_owned()
+    }
+    if line == "integration" || line.has_prefix("integration/") {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn format_cmd(cmd : String, args : Array[String]) -> String {
+  let buf = StringBuilder()
+  buf.write_string("\n+ ")
+  buf.write_string(cmd)
+  for arg in args {
+    buf.write_char(' ')
+    buf.write_string(arg)
+  }
+  buf.write_char('\n')
+  buf.to_string()
+}
+
+///|
+async fn run_cmd(
+  cmd : String,
+  args : Array[String],
+  cwd~ : String,
+  cleanup_dir~ : String,
+) -> Unit {
+  @stdio.stdout.text.write_string(format_cmd(cmd, args))
+  let res = @process.run(
+    cmd,
+    args,
+    cwd~,
+    stdout=@process.Inherit,
+    stderr=@process.Inherit,
+    accepted_exit_code=fn(_) { true },
+  )
+  if res.exit_code != 0 {
+    if cleanup_dir.length() > 0 {
+      @fs.remove(cleanup_dir, recursive=true, allow_missing=true)
+    }
+    @env.exit(res.exit_code)
+  }
+}
+
+///|
+async fn copy_file(src : String, dst : String) -> Unit {
+  let data = @fs.read_binary(src)
+  @fs.write_binary(dst, data, create_mode=@fs.CreateOrTruncate)
+}
+
+///|
+fn main {
+  let all_args = @env.args()
+  let cli_args : Array[String] = []
+  for i in 1..<all_args.length() {
+    cli_args.push(all_args[i])
+  }
+
+  let mut archive_path = ""
+  let mut test_source = true
+  if cli_args.length() == 2 && cli_args[0] == "--archive" {
+    let raw_archive = cli_args[1]
+    if !@fs.exists(raw_archive) || @fs.kind(raw_archive) != @fs.Regular {
+      eprintln("error: publication archive does not exist: " + raw_archive)
+      @env.exit(1)
+    }
+    archive_path = @fs.realpath(raw_archive)
+    test_source = false
+  } else if cli_args.length() == 1 &&
+    (cli_args[0] == "--help" || cli_args[0] == "-h") {
+    @stdio.stdout.text.write_string(usage_text)
+    @env.exit(0)
+  } else if cli_args.length() != 0 {
+    @stdio.stderr.text.write_string(usage_text)
+    @env.exit(2)
+  }
+
+  let repo_root = detect_repo_root()
+  let consumer_root = repo_root + "/integration/consumer"
+
+  if archive_path.length() == 0 {
+    let moon_mod_text = @fs.read_text(repo_root + "/moon.mod")
+    guard parse_mod_field(moon_mod_text, "name") is Some(module_name) &&
+      parse_mod_field(moon_mod_text, "version") is Some(module_version) else {
+      eprintln("error: could not read module name and version from moon.mod")
+      @env.exit(1)
+    }
+    let archive_name = module_name.replace(old="/", new="-") +
+      "-" +
+      module_version +
+      ".zip"
+    archive_path = repo_root + "/_build/publish/" + archive_name
+
+    let pkg_res = @process.run(
+      "moon",
+      ["package", "--list"],
+      cwd=repo_root,
+      stdout=@process.Collect,
+      stderr=@process.DuplicateStdout,
+      accepted_exit_code=fn(_) { true },
+    )
+    let package_listing = pkg_res.stdout_text()
+    if pkg_res.exit_code != 0 {
+      eprintln(package_listing)
+      @env.exit(1)
+    }
+    if has_integration_leak(package_listing) {
+      eprintln("error: integration fixture leaked into the publication archive")
+      @env.exit(1)
+    }
+  }
+
+  if !@fs.exists(archive_path) || @fs.kind(archive_path) != @fs.Regular {
+    eprintln("error: publication archive does not exist: " + archive_path)
+    @env.exit(1)
+  }
+
+  run_cmd(
+    "python3",
+    [repo_root + "/scripts/check-publication-archive.py", archive_path],
+    cwd=repo_root,
+    cleanup_dir="",
+  )
+  println("Publication archive excludes the integration fixture.")
+
+  if test_source {
+    run_cmd(
+      "moon",
+      ["-C", consumer_root, "fmt", "--check", consumer_package],
+      cwd=repo_root,
+      cleanup_dir="",
+    )
+    run_cmd(
+      "moon",
+      [
+        "-C", consumer_root, "check", consumer_package, "--target", "native", "--deny-warn",
+      ],
+      cwd=repo_root,
+      cleanup_dir="",
+    )
+    run_cmd(
+      "moon",
+      [
+        "-C", consumer_root, "test", consumer_package, "--target", "native", "--deny-warn",
+        "-v",
+      ],
+      cwd=repo_root,
+      cleanup_dir="",
+    )
+  }
+
+  let artifact_workspace = @fs.tmpdir(prefix="cairoon-package-consumer.")
+  let published_root = artifact_workspace + "/published"
+  let artifact_consumer_root = artifact_workspace + "/consumer"
+  let artifact_consumer_pkg = artifact_consumer_root + "/" + consumer_package
+
+  @fs.mkdir(published_root, recursive=true, allow_existing=true)
+  @fs.mkdir(artifact_consumer_pkg, recursive=true, allow_existing=true)
+
+  run_cmd(
+    "python3",
+    ["-m", "zipfile", "-e", archive_path, published_root],
+    cwd=repo_root,
+    cleanup_dir=artifact_workspace,
+  )
+  copy_file(consumer_root + "/moon.mod", artifact_consumer_root + "/moon.mod")
+  copy_file(
+    consumer_root + "/" + consumer_package + "/moon.pkg",
+    artifact_consumer_pkg + "/moon.pkg",
+  )
+  for source in consumer_sources {
+    copy_file(
+      consumer_root + "/" + consumer_package + "/" + source,
+      artifact_consumer_pkg + "/" + source,
+    )
+  }
+  let moon_work =
+    #|members = [
+    #|  "./published",
+    #|  "./consumer",
+    #|]
+    #|
+  @fs.write_text(
+    artifact_workspace + "/moon.work",
+    moon_work,
+    create_mode=@fs.CreateOrTruncate,
+  )
+
+  run_cmd(
+    "moon",
+    ["-C", artifact_consumer_root, "fmt", "--check", consumer_package],
+    cwd=repo_root,
+    cleanup_dir=artifact_workspace,
+  )
+  run_cmd(
+    "moon",
+    [
+      "-C", artifact_consumer_root, "check", consumer_package, "--target", "native",
+      "--deny-warn",
+    ],
+    cwd=repo_root,
+    cleanup_dir=artifact_workspace,
+  )
+  run_cmd(
+    "moon",
+    [
+      "-C", artifact_consumer_root, "test", consumer_package, "--target", "native",
+      "--deny-warn", "-v",
+    ],
+    cwd=repo_root,
+    cleanup_dir=artifact_workspace,
+  )
+
+  @fs.remove(artifact_workspace, recursive=true, allow_missing=true)
+  println("Published archive passes all six isolated consumer workflows.")
+}

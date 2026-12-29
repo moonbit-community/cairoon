@@ -52,7 +52,7 @@ UPDATE_REGISTRY_STEP = StepSpec(
 CONFIGURE_CONSTANTS_STEP = StepSpec(
     "Configure generated Cairo constants",
     ("run",),
-    commands=("scripts/configure-cairo-constants.sh",),
+    commands=("moon run scripts/configure-cairo-constants.mbtx",),
 )
 
 
@@ -70,9 +70,9 @@ JOB_SPECS = {
         "step": (
             "- name: Run native reliability gate",
             'CAIROON_VERIFY_ASAN: "0"',
-            "run: ./scripts/verify.sh",
+            "run: moon run scripts/verify.mbtx",
         ),
-        "run": "run: ./scripts/verify.sh",
+        "run": "run: moon run scripts/verify.mbtx",
         "env_keys": ("CAIROON_VERIFY_ASAN",),
     },
     "asan": {

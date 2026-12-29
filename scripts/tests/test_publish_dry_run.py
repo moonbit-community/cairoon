@@ -3,14 +3,17 @@
 
 from __future__ import annotations
 
-import importlib.util
+import os
 import pathlib
+import shutil
+import stat
 import subprocess
+import tempfile
 import unittest
-from unittest import mock
 
 
-CHECKER = pathlib.Path(__file__).resolve().parents[1] / "check-publish-dry-run.py"
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+CHECKER = REPO_ROOT / "scripts" / "check-publish-dry-run.mbtx"
 SUCCESS_OUTPUT = """\
 Running moon check ...
 Check passed
@@ -25,27 +28,48 @@ Error: `moon publish` failed
 ZERO_EXIT_SUCCESS_OUTPUT = SUCCESS_OUTPUT.replace("Error: `moon publish` failed\n", "")
 
 
-def load_checker():
-    spec = importlib.util.spec_from_file_location("check_publish_dry_run", CHECKER)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {CHECKER}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def moon_bin() -> str:
+    found = shutil.which("moon")
+    if found:
+        return found
+    return str(pathlib.Path.home() / ".moon" / "bin" / "moon")
 
 
 class PublishDryRunOutputTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.checker = load_checker()
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.temp_dir.name)
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
 
     def check(self, output: str, returncode: int = 255) -> list[str]:
-        return self.checker.validate_publish_output(
-            output,
-            returncode,
-            "CAIMEOX/cairoon",
-            "0.2.0",
+        out_file = self.root / "output.txt"
+        out_file.write_text(output, encoding="utf-8")
+        res = subprocess.run(
+            [
+                moon_bin(),
+                "run",
+                str(CHECKER),
+                "--",
+                "--validate-file",
+                str(out_file),
+                "--exit-code",
+                str(returncode),
+                "--name",
+                "CAIMEOX/cairoon",
+                "--version",
+                "0.2.0",
+            ],
+            cwd=REPO_ROOT,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
         )
+        if res.returncode == 0:
+            return []
+        return [line for line in res.stderr.splitlines() if line.strip()]
 
     def test_current_moon_nonzero_success_is_accepted(self) -> None:
         self.assertEqual(self.check(SUCCESS_OUTPUT), [])
@@ -89,23 +113,44 @@ class PublishDryRunOutputTests(unittest.TestCase):
         self.assertTrue(self.check(SUCCESS_OUTPUT, returncode=1))
 
     def test_runner_invokes_only_the_fixed_dry_run_command(self) -> None:
-        completed = mock.Mock(stdout="dry-run output", returncode=255)
-        repo_root = pathlib.Path("/tmp/cairoon-release-candidate")
-        with mock.patch.object(
-            self.checker.subprocess,
-            "run",
-            return_value=completed,
-        ) as run:
-            result = self.checker.run_publish_dry_run("/opt/moon/bin/moon", repo_root)
+        repo = self.root / "repo"
+        repo.mkdir()
+        (repo / "moon.mod").write_text(
+            'name = "CAIMEOX/cairoon"\nversion = "0.2.0"\n',
+            encoding="utf-8",
+        )
+        argv_log = self.root / "argv.txt"
+        fake_moon = self.root / "fake-moon.sh"
+        fake_moon.write_text(
+            "#!/bin/sh\n"
+            f'printf "%s\\n" "$@" > "{argv_log}"\n'
+            f"cat <<'EOF'\n{SUCCESS_OUTPUT}EOF\n"
+            "exit 255\n",
+            encoding="utf-8",
+        )
+        os.chmod(fake_moon, fake_moon.stat().st_mode | stat.S_IXUSR)
 
-        self.assertEqual(result, ("dry-run output", 255))
-        run.assert_called_once_with(
-            ["/opt/moon/bin/moon", "publish", "--dry-run"],
-            cwd=repo_root,
+        res = subprocess.run(
+            [
+                moon_bin(),
+                "run",
+                str(CHECKER),
+                "--",
+                "--moon",
+                str(fake_moon),
+                "--repo-root",
+                str(repo),
+            ],
+            cwd=REPO_ROOT,
             text=True,
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=subprocess.PIPE,
             check=False,
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertEqual(
+            argv_log.read_text(encoding="utf-8").splitlines(),
+            ["publish", "--dry-run"],
         )
 
 

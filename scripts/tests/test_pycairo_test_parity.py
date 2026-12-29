@@ -24,7 +24,7 @@ class PycairoTestParityCheckerTests(unittest.TestCase):
         self.runtime_tests = self.repo_root / "src/tests/sample"
         self.public_api = self.repo_root / "src/pkg.generated.mbti"
         self.inventory = self.repo_root / "API_INVENTORY.md"
-        self.verify_gate = self.repo_root / "scripts/verify.sh"
+        self.verify_gate = self.repo_root / "scripts/verify.mbtx"
         self.ledger = self.repo_root / "sample-test-parity.json"
         self.ledger_dir = self.repo_root / "scripts/parity"
 

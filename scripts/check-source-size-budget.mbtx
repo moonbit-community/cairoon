@@ -1,0 +1,276 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let max_source_lines : Int32 = 600
+
+///|
+let max_history_document_lines : Int32 = 600
+
+///|
+let max_document_lines : Int32 = 1000
+
+///|
+let max_agents_lines : Int32 = 1500
+
+///|
+let source_suffixes : Array[String] = [
+  ".mbt", ".mbt.md", ".mbtx", ".c", ".h", ".py", ".sh",
+]
+
+///|
+async fn eprintln(msg : String) -> Unit {
+  @stdio.stderr.text.write_string(msg + "\n")
+}
+
+///|
+fn detect_repo_root() -> String {
+  let args = @env.args()
+  if args.length() > 0 {
+    let arg0 = args[0]
+    match arg0.find("/scripts/_build/") {
+      Some(idx) => return arg0[:idx].to_owned()
+      None => ()
+    }
+  }
+  match @env.current_dir() {
+    Some(dir) => dir
+    None => "."
+  }
+}
+
+///|
+fn has_excluded_part(rel : String) -> Bool {
+  for part_view in rel.split("/") {
+    let part = part_view.to_owned()
+    if part == ".git" || part == ".mooncakes" || part == "_build" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn is_checked_source_name(name : String) -> Bool {
+  for suffix in source_suffixes {
+    if name.has_suffix(suffix) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn is_checked_document_rel(rel : String, name : String) -> Bool {
+  name.has_suffix(".md") &&
+  !name.has_suffix(".mbt.md") &&
+  !has_excluded_part(rel)
+}
+
+///|
+fn count_lines(text : String) -> Int32 {
+  let len = text.length()
+  if len == 0 {
+    return 0
+  }
+  let mut count = 0
+  let mut i = 0
+  let mut line_start = 0
+  while i < len {
+    let c = text[i]
+    if c == '\r' {
+      count += 1
+      if i + 1 < len && text[i + 1] == '\n' {
+        i += 2
+      } else {
+        i += 1
+      }
+      line_start = i
+    } else if c == '\n' {
+      count += 1
+      i += 1
+      line_start = i
+    } else {
+      i += 1
+    }
+  }
+  if line_start < len {
+    count += 1
+  }
+  count
+}
+
+///|
+fn document_line_budget(rel : String, name : String) -> Int32 {
+  if name == "AGENTS.md" {
+    return max_agents_lines
+  }
+  for part_view in rel.split("/") {
+    if part_view.to_owned() == "docs" {
+      return max_history_document_lines
+    }
+  }
+  max_document_lines
+}
+
+///|
+fn rel_path(root : String, full : String) -> String {
+  let prefix = root + "/"
+  if full.has_prefix(prefix) {
+    full[prefix.length():].to_owned()
+  } else {
+    full
+  }
+}
+
+///|
+async fn collect_files(
+  repo_root : String,
+  search_dir : String,
+  predicate : (String, String) -> Bool,
+) -> Array[(String, String, String)] {
+  if !@fs.exists(search_dir) {
+    return []
+  }
+  let found : Array[(String, String, String)] = []
+  @fs.walk(
+    search_dir,
+    fn(dir, files) {
+      let rel_dir = rel_path(repo_root, dir)
+      if has_excluded_part(rel_dir) {
+        return
+      }
+      for file in files {
+        let full = dir + "/" + file
+        let rel = rel_path(repo_root, full)
+        if predicate(rel, file) {
+          found.push((rel, file, full))
+        }
+      }
+    },
+    exclude=fn(name) {
+      name == ".git" || name == ".mooncakes" || name == "_build"
+    },
+  )
+  found.sort_by(fn(a, b) { a.0.compare(b.0) })
+  found
+}
+
+///|
+fn main {
+  let all_args = @env.args()
+  let mut repo_root = detect_repo_root()
+  let mut i = 1
+  while i < all_args.length() {
+    let arg = all_args[i]
+    if arg == "--root" && i + 1 < all_args.length() {
+      repo_root = all_args[i + 1]
+      i += 2
+    } else if arg == "--help" || arg == "-h" {
+      println(
+        "Usage: moon run scripts/check-source-size-budget.mbtx [-- --root DIR]",
+      )
+      @env.exit(0)
+    } else {
+      eprintln("error: unknown argument: " + arg)
+      @env.exit(2)
+    }
+  }
+
+  let search_roots = [
+    repo_root + "/src",
+    repo_root + "/scripts",
+    repo_root + "/integration/consumer/src",
+  ]
+  let oversized : Array[(String, Int32, Int32, String)] = []
+  let mut checked_sources = 0
+  let mut checked_documents = 0
+  let mut largest_source_lines = -1
+  let mut largest_source_rel = ""
+  let mut largest_doc_lines = -1
+  let mut largest_doc_rel = ""
+
+  for root in search_roots {
+    let files = collect_files(repo_root, root, fn(rel, name) {
+      !has_excluded_part(rel) && is_checked_source_name(name)
+    })
+    for entry in files {
+      let (rel, _, full) = entry
+      if @fs.kind(full) != @fs.Regular {
+        continue
+      }
+      checked_sources += 1
+      let lines = count_lines(@fs.read_text(full))
+      if lines > largest_source_lines {
+        largest_source_lines = lines
+        largest_source_rel = rel
+      }
+      if lines > max_source_lines {
+        oversized.push(("source", lines, max_source_lines, rel))
+      }
+    }
+  }
+
+  let doc_files = collect_files(repo_root, repo_root, is_checked_document_rel)
+  for entry in doc_files {
+    let (rel, name, full) = entry
+    if @fs.kind(full) != @fs.Regular {
+      continue
+    }
+    checked_documents += 1
+    let lines = count_lines(@fs.read_text(full))
+    if lines > largest_doc_lines {
+      largest_doc_lines = lines
+      largest_doc_rel = rel
+    }
+    let budget = document_line_budget(rel, name)
+    if lines > budget {
+      oversized.push(("document", lines, budget, rel))
+    }
+  }
+
+  if oversized.length() > 0 {
+    for item in oversized {
+      let (kind, lines, budget, rel) = item
+      eprintln(
+        rel +
+        ": " +
+        lines.to_string() +
+        " lines exceeds the " +
+        budget.to_string() +
+        "-line " +
+        kind +
+        " budget",
+      )
+    }
+    @env.exit(1)
+  }
+
+  let largest_source_text = if largest_source_lines >= 0 {
+    largest_source_rel + " (" + largest_source_lines.to_string() + " lines)"
+  } else {
+    "none"
+  }
+  let largest_document_text = if largest_doc_lines >= 0 {
+    largest_doc_rel + " (" + largest_doc_lines.to_string() + " lines)"
+  } else {
+    "none"
+  }
+  println(
+    "Size budgets ok; " +
+    checked_sources.to_string() +
+    " source files checked at " +
+    max_source_lines.to_string() +
+    " lines; " +
+    checked_documents.to_string() +
+    " Markdown files checked; largest source " +
+    largest_source_text +
+    "; largest document " +
+    largest_document_text,
+  )
+}

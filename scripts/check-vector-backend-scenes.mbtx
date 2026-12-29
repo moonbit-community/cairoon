@@ -1,0 +1,595 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let tag_reqs : Array[(String, String, String)] = [
+  (
+    "URI link", "uri='https://example.com/tag-attributes'", "uri='https://example.com/tag-attributes'",
+  ),
+  (
+    "multi-rectangle link", "rect=[10 28 52 12 72 28 58 12]", "rect=[10 28 52 12 72 28 58 12]",
+  ),
+  (
+    "named destination link", "dest='tag-attribute-target'", "dest='tag-attribute-target'",
+  ),
+  ("page-position link", "page=2 pos=[18 44]", "page=2 pos=[18 44]"),
+  (
+    "file page-position link", "file='external.pdf' page=3 pos=[12 34]", "file='external.pdf' page=3 pos=[12 34]",
+  ),
+  (
+    "file destination link", "file='external.pdf' dest='appendix'", "file='external.pdf' dest='appendix'",
+  ),
+  (
+    "internal destination", "name='tag-attribute-target' x=18 y=44 internal", "name='tag-attribute-target' x=18 y=44 internal",
+  ),
+  (
+    "extent-derived destination", "name='tag-attribute-extent'", "name='tag-attribute-extent'",
+  ),
+  (
+    "content tag", "tag_name='H1' id='tag-attribute-heading'", "tag_name='H1' id='tag-attribute-heading'",
+  ),
+  (
+    "content reference", "ref='tag-attribute-heading'", "ref='tag-attribute-heading'",
+  ),
+]
+
+///|
+let tag_tests : Array[String] = [
+  "tag attribute validation follows cairo version contract", "backend tag attribute matrix stream output matches file output after normalization",
+  "backend tag attribute matrix file output matches direct cairo C oracle", "backend tag attribute matrix output contains stable markers",
+  "ps svg backend tag attribute matrix omits pdf tag metadata",
+]
+
+///|
+let tag_guard = "#if CAIRO_VERSION >= CAIRO_VERSION_ENCODE(1, 18, 0)"
+
+///|
+let tag_helper = "cairoon_test_tag_attribute_text"
+
+///|
+let tag_draw_fn = "cairoon_test_draw_backend_tag_attributes"
+
+///|
+async fn eprintln(msg : String) -> Unit {
+  @stdio.stderr.text.write_string("\{msg}\n")
+}
+
+///|
+fn detect_repo_root() -> String {
+  let args = @env.args()
+  if args.length() > 0 && args[0].find("/scripts/_build/") is Some(idx) {
+    return args[0][:idx].to_owned()
+  }
+  @env.current_dir().unwrap_or(".")
+}
+
+///|
+fn is_ws(c : UInt16) -> Bool {
+  c == ' ' || c == '\t' || c == '\r' || c == '\n'
+}
+
+///|
+fn is_digit(c : UInt16) -> Bool {
+  c >= '0' && c <= '9'
+}
+
+///|
+fn is_ident_char(c : UInt16) -> Bool {
+  (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || is_digit(c) || c == '_'
+}
+
+///|
+fn skip_ws(s : String, start : Int32) -> Int32 {
+  let mut i = start
+  while i < s.length() && is_ws(s[i]) {
+    i += 1
+  }
+  i
+}
+
+///|
+fn find_from(s : String, needle : String, start : Int32) -> Int32? {
+  if start > s.length() {
+    return None
+  }
+  s[start:].find(needle).map(fn(r) { start + r })
+}
+
+///|
+fn rfind_before(s : String, needle : String, limit : Int32) -> Int32 {
+  let mut last = -1
+  let mut pos = 0
+  while pos < limit && find_from(s, needle, pos) is Some(idx) && idx < limit {
+    last = idx
+    pos = idx + 1
+  }
+  last
+}
+
+///|
+fn parse_uint(s : String, start : Int32) -> (Int32, Int32)? {
+  let mut i = start
+  let mut val = 0
+  while i < s.length() && is_digit(s[i]) {
+    val = val * 10 + (s[i].to_int() - '0'.to_int())
+    i += 1
+  }
+  if i > start {
+    Some((val, i))
+  } else {
+    None
+  }
+}
+
+///|
+fn parse_int_list(body : String) -> Map[Int32, Bool] {
+  let out : Map[Int32, Bool] = Map([])
+  let mut i = 0
+  while i < body.length() {
+    if parse_uint(body, i) is Some((v, next)) {
+      out[v] = true
+      i = next
+    } else {
+      i += 1
+    }
+  }
+  out
+}
+
+///|
+fn parse_backend_scenes(text : String) -> Array[(String, Int32)] {
+  let prefix = "CAIROON_TEST_VECTOR_BACKEND_"
+  let scenes : Array[(String, Int32)] = []
+  let mut pos = 0
+  while pos < text.length() {
+    guard find_from(text, prefix, pos) is Some(idx) else { break }
+    let mut end_name = idx + prefix.length()
+    while end_name < text.length() &&
+          (
+            (text[end_name] >= 'A' && text[end_name] <= 'Z') ||
+            is_digit(text[end_name]) ||
+            text[end_name] == '_'
+          ) {
+      end_name += 1
+    }
+    if end_name > idx + prefix.length() {
+      let eq = skip_ws(text, end_name)
+      if eq < text.length() && text[eq] == '=' {
+        match parse_uint(text, skip_ws(text, eq + 1)) {
+          Some((id, next)) => {
+            scenes.push((text[idx:end_name].to_owned(), id))
+            pos = next
+            continue
+          }
+          None => ()
+        }
+      }
+    }
+    pos = idx + 1
+  }
+  scenes.sort_by(fn(a, b) { a.1.compare(b.1) })
+  scenes
+}
+
+///|
+fn match_for_scene_in(text : String, idx : Int32) -> Int32? {
+  if idx > 0 && is_ident_char(text[idx - 1]) {
+    return None
+  }
+  if idx + 3 >= text.length() || !is_ws(text[idx + 3]) {
+    return None
+  }
+  let i1 = skip_ws(text, idx + 3)
+  if !text[i1:].has_prefix("scene") ||
+    i1 + 5 >= text.length() ||
+    !is_ws(text[i1 + 5]) {
+    return None
+  }
+  let i2 = skip_ws(text, i1 + 5)
+  if !text[i2:].has_prefix("in") ||
+    i2 + 2 >= text.length() ||
+    !is_ws(text[i2 + 2]) {
+    return None
+  }
+  Some(skip_ws(text, i2 + 2))
+}
+
+///|
+fn has_for_scene_in_var(text : String, variable : String) -> Bool {
+  let mut pos = 0
+  while pos < text.length() {
+    guard find_from(text, "for", pos) is Some(idx) else { return false }
+    match match_for_scene_in(text, idx) {
+      Some(i3) if text[i3:].has_prefix(variable) => {
+        let end = i3 + variable.length()
+        if end >= text.length() || !is_ident_char(text[end]) {
+          return true
+        }
+      }
+      _ => ()
+    }
+    pos = idx + 1
+  }
+  false
+}
+
+///|
+fn check_stream_scene_list(
+  oracle_path : String,
+  text : String,
+  scenes : Array[(String, Int32)],
+) -> Array[String] {
+  let scene_ids : Map[Int32, Bool] = Map([])
+  for item in scenes {
+    scene_ids[item.1] = true
+  }
+  let lists : Array[Map[Int32, Bool]] = []
+  let mut pos = 0
+  while pos < text.length() {
+    guard find_from(text, "for", pos) is Some(idx) else { break }
+    match match_for_scene_in(text, idx) {
+      Some(i3) if i3 < text.length() && text[i3] == '[' =>
+        match find_from(text, "]", i3 + 1) {
+          Some(close) => {
+            lists.push(parse_int_list(text[i3 + 1:close].to_owned()))
+            pos = close + 1
+            continue
+          }
+          None => ()
+        }
+      _ => ()
+    }
+    pos = idx + 1
+  }
+  pos = 0
+  while pos < text.length() {
+    guard find_from(text, "let", pos) is Some(idx) else { break }
+    if (idx == 0 || !is_ident_char(text[idx - 1])) &&
+      idx + 3 < text.length() &&
+      is_ws(text[idx + 3]) {
+      let i1 = skip_ws(text, idx + 3)
+      if i1 < text.length() && is_ident_char(text[i1]) && !is_digit(text[i1]) {
+        let mut i2 = i1 + 1
+        while i2 < text.length() && is_ident_char(text[i2]) {
+          i2 += 1
+        }
+        let var_name = text[i1:i2].to_owned()
+        let eq = skip_ws(text, i2)
+        if eq < text.length() && text[eq] == '=' {
+          let br = skip_ws(text, eq + 1)
+          if br < text.length() && text[br] == '[' {
+            match find_from(text, "]", br + 1) {
+              Some(close) => {
+                if has_for_scene_in_var(text, var_name) {
+                  let ids = parse_int_list(text[br + 1:close].to_owned())
+                  let push_pat = "\{var_name}.push("
+                  let mut p = 0
+                  while p < text.length() {
+                    guard find_from(text, push_pat, p) is Some(pi) else {
+                      break
+                    }
+                    if pi == 0 || !is_ident_char(text[pi - 1]) {
+                      match parse_uint(text, pi + push_pat.length()) {
+                        Some((sid, after)) if after < text.length() &&
+                          text[after] == ')' => ids[sid] = true
+                        _ => ()
+                      }
+                    }
+                    p = pi + 1
+                  }
+                  lists.push(ids)
+                }
+                pos = close + 1
+                continue
+              }
+              None => ()
+            }
+          }
+        }
+      }
+    }
+    pos = idx + 1
+  }
+  let aggregate : Map[Int32, Bool] = Map([])
+  let mut found = false
+  for ids in lists {
+    let mut intersects = false
+    for id, _ in ids {
+      if scene_ids.contains(id) {
+        intersects = true
+        break
+      }
+    }
+    if intersects {
+      found = true
+      for id, _ in ids {
+        aggregate[id] = true
+      }
+    }
+  }
+  if !found {
+    return ["\{oracle_path}: no backend stream-oracle scene list found"]
+  }
+  let missing : Array[Int32] = []
+  for id, _ in scene_ids {
+    if !aggregate.contains(id) {
+      missing.push(id)
+    }
+  }
+  missing.sort()
+  if missing.length() > 0 {
+    let parts = missing.map(fn(id) { id.to_string() }).join(", ")
+    return [
+      "\{oracle_path}: backend stream-oracle scene list is missing \{parts}",
+    ]
+  }
+  []
+}
+
+///|
+fn has_match_arm(text : String, scene_id : Int32) -> Bool {
+  let target = scene_id.to_string()
+  for line_view in text.split("\n") {
+    let trimmed = line_view.trim().to_owned()
+    if trimmed.has_prefix(target) {
+      let i1 = skip_ws(trimmed, target.length())
+      if trimmed[i1:].has_prefix("=>") {
+        let i2 = skip_ws(trimmed, i1 + 2)
+        if i2 < trimmed.length() && trimmed[i2] == '{' {
+          return true
+        }
+      }
+    }
+  }
+  false
+}
+
+///|
+async fn check_native_stubs(
+  native_dir : String,
+  native_pkg : String,
+) -> (Array[String], Int32) {
+  let pkg_text = @fs.read_text(native_pkg)
+  let seen : Map[String, Bool] = Map([])
+  let listed : Array[String] = []
+  let mut i = 0
+  while i < pkg_text.length() {
+    if pkg_text[i] == '"' {
+      match find_from(pkg_text, "\"", i + 1) {
+        Some(close) => {
+          let val = pkg_text[i + 1:close].to_owned()
+          if val.has_suffix(".c") && !seen.contains(val) {
+            seen[val] = true
+            listed.push(val)
+          }
+          i = close + 1
+        }
+        None => break
+      }
+    } else {
+      i += 1
+    }
+  }
+  listed.sort()
+  let errors : Array[String] = []
+  for stub in listed {
+    if !@fs.exists("\{native_dir}/\{stub}") {
+      errors.push("\{native_pkg}: listed native stub does not exist: \{stub}")
+    }
+  }
+  for name in @fs.readdir(native_dir, sort=true) {
+    if name.has_prefix("cairoon_test_backend_") &&
+      name.has_suffix(".c") &&
+      !seen.contains(name) {
+      errors.push("\{native_pkg}: backend native stub is not listed: \{name}")
+    }
+  }
+  (errors, listed.length())
+}
+
+///|
+async fn check_tag_coverage(tag_c : String, tag_mbt : String) -> Array[String] {
+  let c_text = @fs.read_text(tag_c) catch {
+    e => return ["\{tag_c}: cannot read tag attribute C oracle: \{e}"]
+  }
+  let mbt_text = @fs.read_text(tag_mbt) catch {
+    e => return ["\{tag_mbt}: cannot read tag attribute MoonBit tests: \{e}"]
+  }
+  let errors : Array[String] = []
+  for req in tag_reqs {
+    let (feat, c_a, m_a) = req
+    if !c_text.contains(c_a) {
+      errors.push(
+        "\{tag_c}: missing direct C tag evidence for '\{feat}': \{c_a}",
+      )
+    }
+    if !mbt_text.contains(m_a) {
+      errors.push(
+        "\{tag_mbt}: missing MoonBit tag evidence for '\{feat}': \{m_a}",
+      )
+    }
+  }
+  for t in tag_tests {
+    if !mbt_text.contains("test \"\{t}\"") {
+      errors.push("\{tag_mbt}: missing tag runtime test '\{t}'")
+    }
+  }
+  match
+    (
+      c_text.find("static void \{tag_helper}"),
+      c_text.find("static cairo_status_t \{tag_draw_fn}"),
+    ) {
+    (Some(hi), Some(di)) if di > hi => {
+      let gi = rfind_before(c_text, tag_guard, hi)
+      let pe = rfind_before(c_text, "#endif", hi)
+      let ce = match find_from(c_text, "#endif", hi) {
+        Some(ci) if ci < di => ci
+        _ => -1
+      }
+      if gi <= pe || ce < 0 {
+        errors.push(
+          "\{tag_c}: \{tag_helper} must be enclosed by '\{tag_guard}' so Cairo < 1.18 does not compile an unused static helper under -Werror",
+        )
+      }
+    }
+    _ => ()
+  }
+  errors
+}
+
+///|
+async fn fail_if_errors(errs : Array[String]) -> Unit {
+  if errs.length() > 0 {
+    for e in errs {
+      eprintln(e)
+    }
+    @env.exit(1)
+  }
+}
+
+///|
+fn main {
+  let all_args = @env.args()
+  let mut repo_root = detect_repo_root()
+  let mut tag_c_ov = ""
+  let mut tag_mbt_ov = ""
+  let mut oracle_ov = ""
+  let mut check_tag_only = false
+  let mut stream_list_spec = ""
+  let mut i = 1
+  while i < all_args.length() {
+    match (all_args[i], all_args.get(i + 1)) {
+      ("--repo-root", Some(v)) => {
+        repo_root = v
+        i += 2
+      }
+      ("--tag-c", Some(v)) => {
+        tag_c_ov = v
+        i += 2
+      }
+      ("--tag-mbt", Some(v)) => {
+        tag_mbt_ov = v
+        i += 2
+      }
+      ("--stream-oracle", Some(v)) => {
+        oracle_ov = v
+        i += 2
+      }
+      ("--check-stream-list", Some(v)) => {
+        stream_list_spec = v
+        i += 2
+      }
+      ("--check-tag-only", _) => {
+        check_tag_only = true
+        i += 1
+      }
+      ("--help" | "-h", _) => {
+        println("Usage: moon run scripts/check-vector-backend-scenes.mbtx")
+        @env.exit(0)
+      }
+      (arg, _) => {
+        eprintln("error: unknown argument: \{arg}")
+        @env.exit(2)
+      }
+    }
+  }
+
+  let native_dir = "\{repo_root}/src/tests/oracle/native"
+  let header = "\{native_dir}/cairoon_test_vector_private.h"
+  let c_dispatch = "\{native_dir}/cairoon_test_vector.c"
+  let oracle = if oracle_ov.length() > 0 {
+    oracle_ov
+  } else {
+    "\{repo_root}/src/tests/oracle/vector_backend/surface_stream_oracle_test.mbt"
+  }
+  let native_pkg = "\{native_dir}/moon.pkg"
+  let inv_path = "\{repo_root}/API_INVENTORY.md"
+  let tag_c = if tag_c_ov.length() > 0 {
+    tag_c_ov
+  } else {
+    "\{native_dir}/cairoon_test_backend_tag_attributes.c"
+  }
+  let tag_mbt = if tag_mbt_ov.length() > 0 {
+    tag_mbt_ov
+  } else {
+    "\{repo_root}/src/tests/oracle/vector_backend/surface_stream_tag_attributes_test.mbt"
+  }
+
+  if check_tag_only {
+    fail_if_errors(check_tag_coverage(tag_c, tag_mbt))
+    return
+  }
+  if stream_list_spec.length() > 0 {
+    let scenes : Array[(String, Int32)] = []
+    for pv in stream_list_spec.split(",") {
+      let part = pv.trim().to_owned()
+      if part.find(":") is Some(c) && parse_uint(part, c + 1) is Some((id, _)) {
+        scenes.push((part[:c].to_owned(), id))
+      }
+    }
+    fail_if_errors(
+      check_stream_scene_list(oracle, @fs.read_text(oracle), scenes),
+    )
+    return
+  }
+
+  let scenes = parse_backend_scenes(@fs.read_text(header))
+  let errors : Array[String] = []
+  if scenes.length() == 0 {
+    errors.push("\{header}: no backend vector scenes found")
+  } else {
+    let seen : Map[Int32, String] = Map([])
+    let dispatch_text = @fs.read_text(c_dispatch)
+    let oracle_text = @fs.read_text(oracle)
+    let inv_text = @fs.read_text(inv_path)
+    let inv_section = if inv_text.find("## Backend Differential Slices")
+      is Some(s) {
+      let after = inv_text[s + 30:].to_owned()
+      if after.find("\n## ") is Some(e) {
+        after[:e].to_owned()
+      } else {
+        after
+      }
+    } else {
+      ""
+    }
+    if inv_section.length() == 0 {
+      errors.push("\{inv_path}: missing Backend Differential Slices section")
+    }
+    for item in scenes {
+      let (name, id) = item
+      if seen.get(id) is Some(ex) {
+        errors.push(
+          "\{header}: backend scene id \{id} is used by both \{ex} and \{name}",
+        )
+      }
+      seen[id] = name
+      if !dispatch_text.contains("if (scene == \{name})") {
+        errors.push("\{c_dispatch}: missing direct C dispatch for \{name}")
+      }
+      if !has_match_arm(oracle_text, id) {
+        errors.push(
+          "\{oracle}: missing stream renderer match arm for \{name} (\{id})",
+        )
+      }
+      if inv_section.length() > 0 && !inv_section.contains("Scene \{id}") {
+        errors.push(
+          "\{inv_path}: Backend Differential Slices is missing Scene \{id} evidence for \{name}",
+        )
+      }
+    }
+    errors.append(check_stream_scene_list(oracle, oracle_text, scenes))
+  }
+  let (stub_errs, stub_count) = check_native_stubs(native_dir, native_pkg)
+  errors.append(stub_errs)
+  errors.append(check_tag_coverage(tag_c, tag_mbt))
+  fail_if_errors(errors)
+  println(
+    "Vector backend scene wiring ok; \{scenes.length()} scenes checked; \{stub_count} native stubs checked; \{tag_reqs.length()} tag requirements checked",
+  )
+}

@@ -1,0 +1,419 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let feature_const_names : Array[String] = [
+  "HAS_ATSUI_FONT", "HAS_FT_FONT", "HAS_GLITZ_SURFACE", "HAS_IMAGE_SURFACE", "HAS_MIME_SURFACE",
+  "HAS_PDF_SURFACE", "HAS_PNG_FUNCTIONS", "HAS_PS_SURFACE", "HAS_QUARTZ_SURFACE",
+  "HAS_RECORDING_SURFACE", "HAS_SCRIPT_SURFACE", "HAS_SVG_SURFACE", "HAS_TEE_SURFACE",
+  "HAS_USER_FONT", "HAS_WIN32_FONT", "HAS_WIN32_SURFACE", "HAS_XCB_SURFACE", "HAS_XLIB_SURFACE",
+  "HAS_DWRITE_FONT",
+]
+
+///|
+let usage_text : String =
+  #|Usage:
+  #|  moon run scripts/configure-cairo-constants.mbtx             # refresh generated Cairo constants
+  #|  moon run scripts/configure-cairo-constants.mbtx -- --check  # verify constants against pkg-config
+  #|
+  #|Set PKG_CONFIG=/path/to/pkg-config to use a non-default pkg-config.
+  #|
+
+///|
+async fn eprintln(msg : String) -> Unit {
+  @stdio.stderr.text.write_string(msg + "\n")
+}
+
+///|
+fn detect_repo_root() -> String {
+  let args = @env.args()
+  if args.length() > 0 {
+    let arg0 = args[0]
+    match arg0.find("/scripts/_build/") {
+      Some(idx) => return arg0[:idx].to_owned()
+      None => ()
+    }
+  }
+  match @env.current_dir() {
+    Some(dir) => dir
+    None => "."
+  }
+}
+
+///|
+fn split_ws(raw : String) -> Array[String] {
+  let out : Array[String] = []
+  let buf = StringBuilder()
+  for ch in raw {
+    if ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' {
+      if !buf.is_empty() {
+        out.push(buf.to_string())
+        buf.reset()
+      }
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  if !buf.is_empty() {
+    out.push(buf.to_string())
+  }
+  out
+}
+
+///|
+fn parse_uint_prefix(s : String) -> (Int32, Int32)? {
+  let mut idx = 0
+  let mut val = 0
+  let mut has_digit = false
+  for ch in s {
+    if ch >= '0' && ch <= '9' {
+      val = val * 10 + (ch.to_int() - '0'.to_int())
+      has_digit = true
+      idx += 1
+    } else {
+      break
+    }
+  }
+  if has_digit {
+    Some((val, idx))
+  } else {
+    None
+  }
+}
+
+///|
+fn parse_cairo_version(raw : String) -> (Int32, Int32, Int32)? {
+  let trimmed = raw.trim().to_owned()
+  guard parse_uint_prefix(trimmed) is Some((major, i1)) else { return None }
+  if i1 >= trimmed.length() || trimmed[i1] != '.' {
+    return None
+  }
+  let rest1 = trimmed[i1 + 1:].to_owned()
+  guard parse_uint_prefix(rest1) is Some((minor, i2)) else { return None }
+  if i2 >= rest1.length() || rest1[i2] != '.' {
+    return None
+  }
+  let rest2 = rest1[i2 + 1:].to_owned()
+  guard parse_uint_prefix(rest2) is Some((micro, _)) else { return None }
+  Some((major, minor, micro))
+}
+
+///|
+fn escape_moon_string(s : String) -> String {
+  let buf = StringBuilder()
+  for ch in s {
+    if ch == '\\' {
+      buf.write_string("\\\\")
+    } else if ch == '"' {
+      buf.write_string("\\\"")
+    } else {
+      buf.write_char(ch)
+    }
+  }
+  buf.to_string()
+}
+
+///|
+fn build_probe_c_source() -> String {
+  let buf = StringBuilder()
+  buf.write_string(
+    "#include <cairo.h>\n#include <stdio.h>\n\nint main(void) {\n",
+  )
+  for name in feature_const_names {
+    buf.write_string("#ifdef CAIRO_" + name + "\n")
+    buf.write_string("  puts(\"" + name + "=true\");\n")
+    buf.write_string("#else\n")
+    buf.write_string("  puts(\"" + name + "=false\");\n")
+    buf.write_string("#endif\n")
+  }
+  buf.write_string("  return 0;\n}\n")
+  buf.to_string()
+}
+
+///|
+fn extract_const_value(content : String, key : String) -> String {
+  let prefix = "pub const " + key + " : "
+  for line_view in content.split("\n") {
+    let line = line_view.to_owned()
+    if line.has_prefix(prefix) {
+      match line.find(" = ") {
+        Some(idx) => return line[idx + 3:].to_owned()
+        None => ()
+      }
+    }
+  }
+  ""
+}
+
+///|
+fn update_const_value(content : String, key : String, value : String) -> String {
+  let prefix = "pub const " + key + " : "
+  let lines : Array[String] = []
+  for line_view in content.split("\n") {
+    let line = line_view.to_owned()
+    if line.has_prefix(prefix) {
+      match line.find(" = ") {
+        Some(idx) => lines.push(line[:idx + 3].to_owned() + value)
+        None => lines.push(line)
+      }
+    } else {
+      lines.push(line)
+    }
+  }
+  lines.join("\n")
+}
+
+///|
+fn non_empty_env(name : String) -> String? {
+  match @env.get_env_var(name) {
+    Some(v) => if v.length() > 0 { Some(v) } else { None }
+    None => None
+  }
+}
+
+///|
+fn main {
+  let all_args = @env.args()
+  let cli_args : Array[String] = []
+  for i in 1..<all_args.length() {
+    cli_args.push(all_args[i])
+  }
+  let mode = if cli_args.length() == 0 { "update" } else { cli_args[0] }
+  if mode == "--help" || mode == "-h" {
+    @stdio.stdout.text.write_string(usage_text)
+    @env.exit(0)
+  }
+  if cli_args.length() > 1 || (mode != "update" && mode != "--check") {
+    @stdio.stderr.text.write_string(usage_text)
+    @env.exit(2)
+  }
+
+  let repo_root = detect_repo_root()
+  let constants_file = repo_root + "/src/core/constants/constants.mbt"
+  let pkg_config = match non_empty_env("PKG_CONFIG") {
+    Some(v) => v
+    None => "pkg-config"
+  }
+
+  let pkg_flags_res = @process.run(
+    pkg_config,
+    ["--cflags", "--libs", "cairo"],
+    stdout=@process.Collect,
+    stderr=@process.Collect,
+    accepted_exit_code=fn(_) { true },
+  ) catch {
+    _ => {
+      eprintln(
+        "error: " +
+        pkg_config +
+        " not found; install pkg-config or set PKG_CONFIG",
+      )
+      @env.exit(1)
+    }
+  }
+  if pkg_flags_res.exit_code != 0 {
+    let err = pkg_flags_res.stderr_text().trim().to_owned()
+    if err.length() > 0 {
+      eprintln(err)
+    } else {
+      eprintln("error: " + pkg_config + " --cflags --libs cairo failed")
+    }
+    @env.exit(1)
+  }
+
+  let pkg_flags = split_ws(pkg_flags_res.stdout_text())
+  let cc_parts : Array[String] = []
+  let link_parts : Array[String] = []
+  let mut next_cc_arg = false
+  for flag in pkg_flags {
+    if next_cc_arg {
+      cc_parts.push(flag)
+      next_cc_arg = false
+      continue
+    }
+    if flag.has_prefix("-I") ||
+      flag.has_prefix("-D") ||
+      flag.has_prefix("-U") ||
+      flag.has_prefix("-F") {
+      cc_parts.push(flag)
+    } else if flag == "-isystem" || flag == "-include" || flag == "-iframework" {
+      cc_parts.push(flag)
+      next_cc_arg = true
+    } else {
+      link_parts.push(flag)
+    }
+  }
+  if link_parts.length() == 0 {
+    eprintln(
+      "error: pkg-config --cflags --libs cairo did not produce link flags",
+    )
+    @env.exit(1)
+  }
+
+  let version_res = @process.run(
+    pkg_config,
+    ["--modversion", "cairo"],
+    stdout=@process.Collect,
+    stderr=@process.Collect,
+    accepted_exit_code=fn(_) { true },
+  )
+  if version_res.exit_code != 0 {
+    eprintln(version_res.stderr_text().trim().to_owned())
+    @env.exit(1)
+  }
+  let cairo_version_string = version_res.stdout_text().trim().to_owned()
+  guard parse_cairo_version(cairo_version_string) is Some((major, minor, micro)) else {
+    eprintln(
+      "error: could not parse cairo version from pkg-config: " +
+      cairo_version_string,
+    )
+    @env.exit(1)
+  }
+  let cairo_version_number = major * 10000 + minor * 100 + micro
+
+  let cc_bin = match non_empty_env("CC") {
+    Some(v) => v
+    None =>
+      match non_empty_env("MOON_CC") {
+        Some(v) => v
+        None => "cc"
+      }
+  }
+  let tmp_dir = @fs.tmpdir(prefix="cairoon-feature-probe.")
+  let tmp_c = tmp_dir + "/probe.c"
+  let tmp_exe = tmp_dir + "/probe"
+  @fs.write_text(
+    tmp_c,
+    build_probe_c_source(),
+    create_mode=@fs.CreateOrTruncate,
+  )
+  let compile_args : Array[String] = []
+  for f in cc_parts {
+    compile_args.push(f)
+  }
+  compile_args.push(tmp_c)
+  for f in link_parts {
+    compile_args.push(f)
+  }
+  compile_args.push("-o")
+  compile_args.push(tmp_exe)
+  let compile_res = @process.run(
+    cc_bin,
+    compile_args,
+    stdout=@process.Collect,
+    stderr=@process.Collect,
+    accepted_exit_code=fn(_) { true },
+  ) catch {
+    _ => {
+      @fs.remove(tmp_dir, recursive=true, allow_missing=true)
+      eprintln(
+        "error: no C compiler found for Cairo feature probe; set CC or MOON_CC",
+      )
+      @env.exit(1)
+    }
+  }
+  if compile_res.exit_code != 0 {
+    let err = compile_res.stderr_text()
+    @fs.remove(tmp_dir, recursive=true, allow_missing=true)
+    eprintln(err)
+    @env.exit(1)
+  }
+  let probe_res = @process.run(
+    tmp_exe,
+    [],
+    stdout=@process.Collect,
+    stderr=@process.Collect,
+    accepted_exit_code=fn(_) { true },
+  )
+  @fs.remove(tmp_dir, recursive=true, allow_missing=true)
+  if probe_res.exit_code != 0 {
+    eprintln(probe_res.stderr_text())
+    @env.exit(1)
+  }
+
+  let features : Map[String, String] = Map([])
+  for line_view in probe_res.stdout_text().split("\n") {
+    let line = line_view.trim().to_owned()
+    match line.find("=") {
+      Some(idx) => features[line[:idx].to_owned()] = line[idx + 1:].to_owned()
+      None => ()
+    }
+  }
+
+  let expected_pairs : Array[(String, String)] = [
+    ("CAIRO_VERSION", cairo_version_number.to_string()),
+    (
+      "CAIRO_VERSION_STRING",
+      "\"" + escape_moon_string(cairo_version_string) + "\"",
+    ),
+    ("CAIRO_VERSION_MAJOR", major.to_string()),
+    ("CAIRO_VERSION_MINOR", minor.to_string()),
+    ("CAIRO_VERSION_MICRO", micro.to_string()),
+  ]
+  for name in feature_const_names {
+    let val = match features.get(name) {
+      Some(v) => v
+      None => ""
+    }
+    expected_pairs.push((name, val))
+  }
+
+  let content = @fs.read_text(constants_file)
+  if mode == "--check" {
+    for pair in expected_pairs {
+      let (key, expected) = pair
+      let actual = extract_const_value(content, key)
+      if actual != expected {
+        eprintln(
+          "error: src/core/constants/constants.mbt generated Cairo constant " +
+          key +
+          " is out of sync with pkg-config.\n\nRun:\n  moon run scripts/configure-cairo-constants.mbtx\n\nExpected:\n  " +
+          expected +
+          "\nActual:\n  " +
+          actual,
+        )
+        @env.exit(1)
+      }
+    }
+    println("Generated Cairo constants match pkg-config and local headers.")
+    return
+  }
+
+  let mut updated = content
+  for pair in expected_pairs {
+    let (key, value) = pair
+    updated = update_const_value(updated, key, value)
+  }
+  @fs.write_text(constants_file, updated, create_mode=@fs.CreateOrTruncate)
+
+  let fmt_ok = try {
+    let res = @process.run(
+      "moon",
+      ["fmt", "src/core/constants"],
+      cwd=repo_root,
+      stdout=@process.Inherit,
+      stderr=@process.Inherit,
+      accepted_exit_code=fn(_) { true },
+    )
+    if res.exit_code != 0 {
+      @env.exit(res.exit_code)
+    }
+    true
+  } catch {
+    _ => false
+  }
+  if !fmt_ok {
+    println(
+      "moon not found; run moon fmt src/core/constants after installing MoonBit.",
+    )
+  }
+  println(
+    "Updated generated Cairo constants from pkg-config and local headers.",
+  )
+}

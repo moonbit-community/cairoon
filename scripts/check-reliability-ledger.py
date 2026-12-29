@@ -58,11 +58,11 @@ REPO_ROOT = pathlib.Path(__file__).resolve().parents[1]
 API_INVENTORY = REPO_ROOT / "API_INVENTORY.md"
 TESTING = REPO_ROOT / "TESTING.md"
 PACKAGE_README = REPO_ROOT / "src" / "README.mbt.md"
-VERIFY = REPO_ROOT / "scripts" / "verify.sh"
+VERIFY = REPO_ROOT / "scripts" / "verify.mbtx"
 CI = REPO_ROOT / ".github" / "workflows" / "ci.yml"
-MATRIX = REPO_ROOT / "scripts" / "test-cairo-matrix.sh"
+MATRIX = REPO_ROOT / "scripts" / "test-cairo-matrix.mbtx"
 SANITIZER = REPO_ROOT / "scripts" / "sanitizers" / "run.py"
-DOWNSTREAM_CONSUMER = REPO_ROOT / "scripts" / "check-downstream-consumer.sh"
+DOWNSTREAM_CONSUMER = REPO_ROOT / "scripts" / "check-downstream-consumer.mbtx"
 DOWNSTREAM_CONSUMER_PACKAGE = (
     REPO_ROOT / "integration" / "consumer" / "src" / "contract"
 )
