@@ -2,6 +2,8 @@ import {
   "CAIMEOX/cairoon",
 }
 
+pkgtype(kind: "library")
+
 options(
   "native-stub": [
     "cairoon_test_constants.c",

@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "CAIMEOX/cairoon/core/glyph"
 
 import {
@@ -11,11 +11,12 @@ pub fn field_arrays(ArrayView[Glyph]) -> (FixedArray[UInt64], FixedArray[Double]
 // Errors
 
 // Types and methods
+#derive(Eq, Hash, @debug.Debug)
 pub struct Glyph {
   index : UInt64
   x : Double
   y : Double
-} derive(Eq, Hash, @debug.Debug)
+}
 pub fn Glyph::components(Self) -> (UInt64, Double, Double)
 pub fn Glyph::equal(Self, Self) -> Bool
 pub fn Glyph::hash(Self) -> Int32

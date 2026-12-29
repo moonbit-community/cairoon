@@ -3,22 +3,27 @@
 
 from __future__ import annotations
 
-import importlib.util
 import pathlib
+import shutil
+import subprocess
 import tempfile
 import unittest
 
 
-CHECKER = pathlib.Path(__file__).resolve().parents[1] / "check-stream-cleanup.py"
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+CHECKER = REPO_ROOT / "scripts" / "check-stream-cleanup.mbtx"
+SURFACE_CONSTRUCTORS = (
+    ("cairoon_pdf_surface.c", "cairoon_pdf_surface_create_for_stream"),
+    ("cairoon_ps_surface.c", "cairoon_ps_surface_create_for_stream"),
+    ("cairoon_svg_surface.c", "cairoon_svg_surface_create_for_stream"),
+)
 
 
-def load_checker():
-    spec = importlib.util.spec_from_file_location("check_stream_cleanup", CHECKER)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {CHECKER}")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def moon_bin() -> str:
+    found = shutil.which("moon")
+    if found:
+        return found
+    return str(pathlib.Path.home() / ".moon" / "bin" / "moon")
 
 
 SURFACE_TEMPLATE = """
@@ -100,13 +105,12 @@ CairoonDevice *cairoon_script_device_create_for_stream(void) {
 
 class StreamCleanupGuardTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.checker = load_checker()
         self.temp_dir = tempfile.TemporaryDirectory()
         self.native_root = pathlib.Path(self.temp_dir.name)
         (self.native_root / "cairoon_stream.c").write_text(
             STREAM_TEMPLATE, encoding="utf-8"
         )
-        for filename, function_name in self.checker.SURFACE_CONSTRUCTORS:
+        for filename, function_name in SURFACE_CONSTRUCTORS:
             (self.native_root / filename).write_text(
                 SURFACE_TEMPLATE.replace("FUNCTION", function_name),
                 encoding="utf-8",
@@ -119,7 +123,24 @@ class StreamCleanupGuardTests(unittest.TestCase):
         self.temp_dir.cleanup()
 
     def check(self) -> list[str]:
-        return self.checker.check_stream_cleanup(self.native_root)
+        res = subprocess.run(
+            [
+                moon_bin(),
+                "run",
+                str(CHECKER),
+                "--",
+                "--native-root",
+                str(self.native_root),
+            ],
+            cwd=REPO_ROOT,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        if res.returncode == 0:
+            return []
+        return [line for line in res.stderr.splitlines() if line.strip()]
 
     def test_valid_cleanup_order_passes(self) -> None:
         self.assertEqual(self.check(), [])
@@ -134,9 +155,7 @@ class StreamCleanupGuardTests(unittest.TestCase):
             "}",
         )
         path.write_text(source, encoding="utf-8")
-
         errors = self.check()
-
         self.assertTrue(any("owned by its caller" in error for error in errors), errors)
 
     def test_attach_helper_must_call_cairo_user_data_setter(self) -> None:
@@ -148,9 +167,7 @@ class StreamCleanupGuardTests(unittest.TestCase):
             "return CAIRO_STATUS_SUCCESS;",
         )
         path.write_text(source, encoding="utf-8")
-
         errors = self.check()
-
         self.assertTrue(any("transfer state" in error for error in errors), errors)
 
     def test_attach_helper_requires_stream_state_destroyer(self) -> None:
@@ -163,9 +180,7 @@ class StreamCleanupGuardTests(unittest.TestCase):
             "    device, &cairoon_stream_state_key, state, wrong_destroy);",
         )
         path.write_text(source, encoding="utf-8")
-
         errors = self.check()
-
         self.assertTrue(any("transfer state" in error for error in errors), errors)
 
     def test_surface_attach_failure_rejects_reversed_cleanup(self) -> None:
@@ -181,9 +196,7 @@ class StreamCleanupGuardTests(unittest.TestCase):
             "  }",
         )
         path.write_text(source, encoding="utf-8")
-
         errors = self.check()
-
         self.assertTrue(any("native producer" in error for error in errors), errors)
 
     def test_surface_constructor_requires_pre_attach_status_cleanup(self) -> None:
@@ -193,9 +206,7 @@ class StreamCleanupGuardTests(unittest.TestCase):
             "status = CAIRO_STATUS_SUCCESS;",
         )
         path.write_text(source, encoding="utf-8")
-
         errors = self.check()
-
         self.assertTrue(any("native-status failure" in error for error in errors), errors)
 
     def test_surface_status_failure_must_immediately_follow_status_read(self) -> None:
@@ -211,9 +222,7 @@ class StreamCleanupGuardTests(unittest.TestCase):
             1,
         )
         path.write_text(source, encoding="utf-8")
-
         errors = self.check()
-
         self.assertTrue(any("native-status failure" in error for error in errors), errors)
 
     def test_device_status_failure_rejects_reversed_cleanup(self) -> None:
@@ -229,9 +238,7 @@ class StreamCleanupGuardTests(unittest.TestCase):
             "  }",
         )
         path.write_text(source, encoding="utf-8")
-
         errors = self.check()
-
         self.assertTrue(any("native producer" in error for error in errors), errors)
 
     def test_surface_null_failure_requires_shared_cleanup(self) -> None:
@@ -242,9 +249,7 @@ class StreamCleanupGuardTests(unittest.TestCase):
             1,
         )
         path.write_text(source, encoding="utf-8")
-
         errors = self.check()
-
         self.assertTrue(any("null-surface failure" in error for error in errors), errors)
 
     def test_device_attach_failure_requires_shared_cleanup(self) -> None:
@@ -257,9 +262,7 @@ class StreamCleanupGuardTests(unittest.TestCase):
             1,
         )
         path.write_text(source, encoding="utf-8")
-
         errors = self.check()
-
         self.assertTrue(any("attach failure" in error for error in errors), errors)
 
 

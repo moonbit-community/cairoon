@@ -1,4 +1,4 @@
-"""Shell, downstream-consumer, and local-matrix reliability gates."""
+"""Runner, downstream-consumer, and local-matrix reliability gates."""
 
 from __future__ import annotations
 
@@ -34,56 +34,47 @@ DOWNSTREAM_CONSUMER_CONTRACT = (
     ),
 )
 DOWNSTREAM_GATE_LINES = (
-    'if [[ "$#" == 2 && "$1" == "--archive" ]]; then',
-    'archive_path="$2"',
-    "test_source=0",
-    'if ! package_listing="$(moon package --list 2>&1)"; then',
-    'run python3 "$repo_root/scripts/check-publication-archive.py" "$archive_path"',
-    'run python3 -m zipfile -e "$archive_path" "$published_root"',
-    (
-        'artifact_workspace="$(mktemp -d '
-        '"${temp_root%/}/cairoon-package-consumer.XXXXXX")"'
-    ),
-    "trap cleanup EXIT",
-    'for source in "${consumer_sources[@]}"; do',
-    (
-        'run cp "$consumer_root/$consumer_package/$source" '
-        '"$artifact_consumer_root/$consumer_package/"'
-    ),
-    "'  \"./published\",' \\",
-    "'  \"./consumer\",' \\",
-    'run moon -C "$artifact_consumer_root" fmt --check "$consumer_package"',
-    (
-        'run moon -C "$artifact_consumer_root" check "$consumer_package" '
-        "--target native --deny-warn"
-    ),
-    (
-        'run moon -C "$artifact_consumer_root" test "$consumer_package" '
-        "--target native --deny-warn -v"
-    ),
-    "printf 'Published archive passes all six isolated consumer workflows.\\n'",
+    'if cli_args.length() == 2 && cli_args[0] == "--archive" {',
+    "archive_path = @fs.realpath(raw_archive)",
+    "test_source = false",
+    '["package", "--list"],',
+    '[repo_root + "/scripts/check-publication-archive.py", archive_path],',
+    '["-m", "zipfile", "-e", archive_path, published_root],',
+    'let artifact_workspace = @fs.tmpdir(prefix="cairoon-package-consumer.")',
+    "@fs.remove(artifact_workspace, recursive=true, allow_missing=true)",
+    "for source in consumer_sources {",
+    '#|  "./published",',
+    '#|  "./consumer",',
+    '["-C", artifact_consumer_root, "fmt", "--check", consumer_package],',
+    '"-C", artifact_consumer_root, "check", consumer_package, "--target", "native",',
+    '"-C", artifact_consumer_root, "test", consumer_package, "--target", "native",',
+    'println("Published archive passes all six isolated consumer workflows.")',
 )
 MOONBIT_NAMED_TEST = re.compile(
     r'^[ \t]*test[ \t]+"([^"\n]+)"[ \t]*\{',
+    re.MULTILINE,
+)
+VERIFY_RUN_CALL = re.compile(
+    r'^\s*run\(\s*"([^"\n]+)"\s*,\s*cwd\s*=\s*repo_root\s*,?\s*\)\s*$',
     re.MULTILINE,
 )
 VERIFY_COMMANDS = (
     "moon fmt --check",
     "python3 -m unittest discover -s scripts/tests -p 'test_*.py'",
     "python3 ./scripts/check-project-layout.py",
-    "python3 ./scripts/check-source-size-budget.py",
-    "./scripts/configure-cairo-constants.sh --check",
+    "moon run scripts/check-source-size-budget.mbtx",
+    "moon run scripts/configure-cairo-constants.mbtx -- --check",
     "python3 ./scripts/check-ffi-ownership.py",
     "python3 ./scripts/check-external-owners.py",
-    "python3 ./scripts/check-stream-cleanup.py",
+    "moon run scripts/check-stream-cleanup.mbtx",
     "python3 ./scripts/check-api-inventory.py",
-    "python3 ./scripts/check-public-docs.py",
-    "python3 ./scripts/check-public-coverage.py",
+    "moon run scripts/check-public-docs.mbtx",
+    "moon run scripts/check-public-coverage.mbtx",
     "python3 ./scripts/check-pycairo-test-parity.py",
     "python3 ./scripts/check-reliability-ledger.py",
-    "python3 ./scripts/check-vector-backend-scenes.py",
+    "moon run scripts/check-vector-backend-scenes.mbtx",
     "moon check --target native --deny-warn --warn-list +73",
-    "./scripts/check-downstream-consumer.sh",
+    "moon run scripts/check-downstream-consumer.mbtx",
     "moon test --target native --deny-warn",
     "moon info --target native",
     "python3 ./scripts/sanitizers/run.py",
@@ -124,13 +115,22 @@ def shell_token_lines(text: str) -> list[list[str]]:
     return lines
 
 
+def strip_line_comments(text: str) -> str:
+    return "\n".join(
+        line for line in text.splitlines() if not line.lstrip().startswith("//")
+    )
+
+
 def check_verify_gate(verify: pathlib.Path) -> list[str]:
-    text = verify.read_text(encoding="utf-8")
-    active_lines = shell_token_lines(text)
+    text = strip_line_comments(verify.read_text(encoding="utf-8"))
+    active_commands = {
+        tuple(shlex.split(cmd, posix=True))
+        for cmd in VERIFY_RUN_CALL.findall(text)
+    }
     errors: list[str] = []
     for command in VERIFY_COMMANDS:
-        expected = ["run", *shlex.split(command)]
-        if expected not in active_lines:
+        expected = tuple(shlex.split(command, posix=True))
+        if expected not in active_commands:
             errors.append(f"{verify}: verify gate no longer runs {command!r}")
     return errors
 
@@ -143,7 +143,7 @@ def check_downstream_consumer_gate(
     active_lines = {
         stripped
         for line in text.splitlines()
-        if (stripped := line.strip()) and not stripped.startswith("#")
+        if (stripped := line.strip()) and not stripped.startswith("//")
     }
     errors = [
         f"{downstream_consumer}: downstream gate is missing active line {line!r}"
@@ -153,7 +153,8 @@ def check_downstream_consumer_gate(
 
     expected_sources = tuple(source for source, _ in DOWNSTREAM_CONSUMER_CONTRACT)
     source_match = re.search(
-        r"^consumer_sources=\([ \t]*\n(?P<body>.*?)^\)[ \t]*$",
+        r"^let consumer_sources : Array\[String\] = \[[ \t]*\n"
+        r"(?P<body>.*?)^\][ \t]*$",
         text,
         re.MULTILINE | re.DOTALL,
     )
@@ -162,17 +163,19 @@ def check_downstream_consumer_gate(
         parsed_sources: list[str] = []
         valid_manifest = True
         for line in source_match.group("body").splitlines():
-            try:
-                tokens = shlex.split(line, comments=True, posix=True)
-            except ValueError:
-                valid_manifest = False
-                break
-            if not tokens:
+            stripped = line.strip()
+            if not stripped or stripped.startswith("//"):
                 continue
-            if len(tokens) != 1:
-                valid_manifest = False
+            remainder = stripped
+            while remainder:
+                item_match = re.match(r'"([^"]+)"\s*,?\s*', remainder)
+                if item_match is None:
+                    valid_manifest = False
+                    break
+                parsed_sources.append(item_match.group(1))
+                remainder = remainder[item_match.end() :]
+            if not valid_manifest:
                 break
-            parsed_sources.append(tokens[0])
         if valid_manifest:
             manifest_sources = tuple(parsed_sources)
     if manifest_sources != expected_sources:
@@ -227,11 +230,11 @@ def check_local_matrix(
         "cairo-1.18.4",
         "--platform",
         "--docker-context",
-        'build+=(--platform "$docker_platform")',
-        'run+=(--platform "$docker_platform")',
+        'build_args.push("--platform")',
+        'run_args.push("--platform")',
         "platform_image_suffix",
         "CAIROON_SANITIZER_LEAKS=on",
-        "moon package --list",
+        '["package", "--list"]',
         "dst=/artifact/cairoon.zip,readonly",
     )
     for marker in matrix_markers:
@@ -240,7 +243,7 @@ def check_local_matrix(
 
     system_cairo_contract = (
         (matrix, matrix_text, "ubuntu-24.04-system"),
-        (matrix, matrix_text, "--target system-cairo"),
+        (matrix, matrix_text, '["--target", "system-cairo"]'),
         (dockerfile, dockerfile_text, "AS matrix-base"),
         (dockerfile, dockerfile_text, "FROM lane-runner AS system-cairo"),
         (dockerfile, dockerfile_text, "FROM matrix-base AS exact-cairo"),
@@ -275,12 +278,13 @@ def check_local_matrix(
                 f"{dockerfile}: resumable download policy is missing {marker!r}"
             )
 
-    coverage_command = "python3 ./scripts/check-public-coverage.py --analyze"
+    coverage_command = "moon run scripts/check-public-coverage.mbtx -- --analyze"
     if shlex.split(coverage_command) not in shell_token_lines(lane_text):
         errors.append(f"{matrix}: pinned Cairo lanes must run {coverage_command!r}")
 
     archive_command = (
-        "./scripts/check-downstream-consumer.sh --archive /artifact/cairoon.zip"
+        "moon run scripts/check-downstream-consumer.mbtx -- --archive "
+        "/artifact/cairoon.zip"
     )
     if shlex.split(archive_command) not in shell_token_lines(lane_text):
         errors.append(f"{matrix}: pinned Cairo lanes must run {archive_command!r}")

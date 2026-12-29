@@ -3,142 +3,149 @@
 
 from __future__ import annotations
 
-import importlib.util
 import pathlib
-import sys
+import shutil
+import subprocess
 import tempfile
 import unittest
 
 
-CHECKER = pathlib.Path(__file__).resolve().parents[1] / "check-public-docs.py"
+REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
+CHECKER = REPO_ROOT / "scripts" / "check-public-docs.mbtx"
 
 
-def load_checker():
-    spec = importlib.util.spec_from_file_location("check_public_docs", CHECKER)
-    if spec is None or spec.loader is None:
-        raise RuntimeError(f"cannot load {CHECKER}")
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[spec.name] = module
-    spec.loader.exec_module(module)
-    return module
+def moon_bin() -> str:
+    found = shutil.which("moon")
+    if found:
+        return found
+    return str(pathlib.Path.home() / ".moon" / "bin" / "moon")
+
+
+def run_checker(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [moon_bin(), "run", str(CHECKER), "--", *args],
+        cwd=REPO_ROOT,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
 
 
 class PublicDocsTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.checker = load_checker()
+    def setUp(self) -> None:
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.root = pathlib.Path(self.temp_dir.name)
+        (self.root / "src").mkdir()
+        (self.root / "scripts").mkdir()
 
-    def parse(self, source: str):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            path = pathlib.Path(temp_dir) / "sample.mbt"
-            path.write_text(source, encoding="utf-8")
-            return self.checker.public_items(path, pathlib.Path(temp_dir))
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
 
-    def read_ledger(self, contents: str):
-        with tempfile.TemporaryDirectory() as temp_dir:
-            path = pathlib.Path(temp_dir) / "debt.txt"
-            path.write_text(contents, encoding="utf-8")
-            return self.checker.read_debt_ledger(path)
+    def undoc(self, source: str) -> list[str]:
+        (self.root / "src" / "sample.mbt").write_text(source, encoding="utf-8")
+        res = run_checker("--root", str(self.root), "--print-undocumented")
+        self.assertEqual(res.returncode, 0, res.stderr)
+        return [line for line in res.stdout.splitlines() if line.strip()]
+
+    def check_with_debt(self, source: str, debt: str) -> subprocess.CompletedProcess[str]:
+        (self.root / "src" / "sample.mbt").write_text(source, encoding="utf-8")
+        ledger = self.root / "scripts" / "public-docs-debt.txt"
+        ledger.write_text(debt, encoding="utf-8")
+        return run_checker("--root", str(self.root), "--debt-ledger", str(ledger))
 
     def test_empty_block_marker_is_not_documentation(self) -> None:
-        items = self.parse("///|\npub fn answer() -> Int { 42 }\n")
-        self.assertEqual(items[0].symbol, "answer")
-        self.assertFalse(items[0].documented)
+        self.assertEqual(
+            self.undoc("///|\npub fn answer() -> Int { 42 }\n"),
+            ["src/sample.mbt\tanswer"],
+        )
 
     def test_substantive_markdown_comment_is_documentation(self) -> None:
-        items = self.parse(
-            "///|\n/// Return the answer.\npub fn answer() -> Int { 42 }\n"
+        self.assertEqual(
+            self.undoc("///|\n/// Return the answer.\npub fn answer() -> Int { 42 }\n"),
+            [],
         )
-        self.assertTrue(items[0].documented)
 
     def test_comment_before_attribute_documents_alias(self) -> None:
-        items = self.parse(
-            '/// Index into the value.\n#alias("_[_]")\n'
-            "pub fn Value::at(self : Value, index : Int) -> Int { index }\n"
+        self.assertEqual(
+            self.undoc(
+                '/// Index into the value.\n#alias("_[_]")\n'
+                "pub fn Value::at(self : Value, index : Int) -> Int { index }\n"
+            ),
+            [],
         )
-        self.assertEqual(items[0].symbol, "Value::at")
-        self.assertTrue(items[0].documented)
 
     def test_generic_function_and_public_types_are_discovered(self) -> None:
-        items = self.parse(
+        res = self.check_with_debt(
             "/// Capture an error.\n"
             "pub fn[T] capture(f : () -> T) -> T { f() }\n"
             "/// A mode.\npub(all) enum Mode { One }\n"
             "/// A value.\npub struct Value { value : Int }\n"
             "/// An alias.\npub type Alias = Value\n"
-            "/// An error.\npub suberror Failure { Bad }\n"
+            "/// An error.\npub suberror Failure { Bad }\n",
+            "",
         )
-        self.assertEqual(
-            [item.symbol for item in items],
-            ["capture", "Mode", "Value", "Alias", "Failure"],
-        )
-        self.assertTrue(all(item.documented for item in items))
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("covers 5 documented declarations", res.stdout)
 
     def test_default_abstract_type_is_public_and_private_type_is_not(self) -> None:
-        items = self.parse(
+        res = self.check_with_debt(
             "/// An opaque handle.\nstruct Handle(Int)\n"
-            "/// A package-private helper.\npriv struct Hidden(Int)\n"
+            "/// A package-private helper.\npriv struct Hidden(Int)\n",
+            "",
         )
-        self.assertEqual([item.symbol for item in items], ["Handle"])
-        self.assertTrue(items[0].documented)
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("covers 1 documented declarations", res.stdout)
 
     def test_published_support_packages_are_audited_once(self) -> None:
-        sources = self.checker.public_sources()
-        paths = {
-            path.relative_to(self.checker.REPO_ROOT).as_posix()
-            for path in sources
-        }
-        facade_paths = {
-            path.relative_to(self.checker.REPO_ROOT).as_posix()
-            for path in self.checker.PACKAGE_ROOT.glob("*.mbt")
-        }
-        self.assertEqual(len(sources), len(paths))
-        self.assertEqual(
-            paths - facade_paths,
-            {
-                "src/core/constants/constants.mbt",
-                "src/core/glyph/glyph.mbt",
-                "src/native/native_anchor.mbt",
-            },
-        )
-        self.assertNotIn("src/docs/prelude.mbt", paths)
-        self.assertFalse(any("/internal/" in path for path in paths))
+        res = run_checker()
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("across 40 files", res.stdout)
+        self.assertIn("579 documented declarations", res.stdout)
 
     def test_trait_implementations_are_not_documentation_items(self) -> None:
-        items = self.parse("pub impl Eq for Value with op_equal(self, other) { true }\n")
-        self.assertEqual(items, [])
+        res = self.check_with_debt(
+            "pub impl Eq for Value with op_equal(self, other) { true }\n",
+            "",
+        )
+        self.assertEqual(res.returncode, 0, res.stderr)
+        self.assertIn("covers 0 documented declarations", res.stdout)
 
     def test_exact_debt_passes(self) -> None:
-        items = self.parse(
+        res = self.check_with_debt(
             "///|\npub fn missing() -> Unit {}\n"
-            "/// Present.\npub fn present() -> Unit {}\n"
+            "/// Present.\npub fn present() -> Unit {}\n",
+            "src/sample.mbt\tmissing\n",
         )
-        self.assertEqual(
-            self.checker.check_debt(items, [items[0].key]),
-            [],
-        )
+        self.assertEqual(res.returncode, 0, res.stderr)
 
     def test_new_undocumented_declaration_fails(self) -> None:
-        items = self.parse("///|\npub fn missing() -> Unit {}\n")
-        errors = self.checker.check_debt(items, [])
-        self.assertIn("missing from debt ledger", errors[0])
+        res = self.check_with_debt("///|\npub fn missing() -> Unit {}\n", "")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("missing from debt ledger", res.stderr)
 
     def test_documented_debt_entry_is_stale(self) -> None:
-        items = self.parse("/// Present.\npub fn present() -> Unit {}\n")
-        errors = self.checker.check_debt(items, [items[0].key])
-        self.assertIn("stale public documentation debt", errors[0])
+        res = self.check_with_debt(
+            "/// Present.\npub fn present() -> Unit {}\n",
+            "src/sample.mbt\tpresent\n",
+        )
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("stale public documentation debt", res.stderr)
 
     def test_unsorted_debt_ledger_fails(self) -> None:
-        _, errors = self.read_ledger("src/z.mbt\tz\nsrc/a.mbt\ta\n")
-        self.assertTrue(any("must be sorted" in error for error in errors))
+        res = self.check_with_debt("", "src/z.mbt\tz\nsrc/a.mbt\ta\n")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("must be sorted", res.stderr)
 
     def test_duplicate_debt_ledger_fails(self) -> None:
-        _, errors = self.read_ledger("src/a.mbt\ta\nsrc/a.mbt\ta\n")
-        self.assertTrue(any("duplicate" in error for error in errors))
+        res = self.check_with_debt("", "src/a.mbt\ta\nsrc/a.mbt\ta\n")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("duplicate", res.stderr)
 
     def test_malformed_debt_ledger_fails(self) -> None:
-        _, errors = self.read_ledger("src/a.mbt\ta\textra\n")
-        self.assertTrue(any("malformed" in error for error in errors))
+        res = self.check_with_debt("", "src/a.mbt\ta\textra\n")
+        self.assertNotEqual(res.returncode, 0)
+        self.assertIn("malformed", res.stderr)
 
 
 if __name__ == "__main__":

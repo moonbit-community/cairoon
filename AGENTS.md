@@ -248,7 +248,7 @@ source, C glue, tests, documentation, or release tooling is a release failure.
 The archive checker, its behavior tests, and their split fixture support are
 explicit required members.
 The published `0.1.0` preview predates dependency pre-build/link propagation;
-the next line is `0.2.0`. `scripts/check-publish-dry-run.py` is the local online
+the next line is `0.2.0`. `scripts/check-publish-dry-run.mbtx` is the local online
 release gate and must invoke only `moon publish --dry-run`; it may normalize
 Moon CLI's observed status 255 only after one complete, exact 202/no-change
 response line, exactly two successful checks, matching identity, and the exact
@@ -265,7 +265,7 @@ rendering, scoped mapped-image ownership, Matrix/Region values plus typed
 errors, PNG callback round-trip, and finished PDF-stream output. Its `moon.pkg`
 may import only the public `CAIMEOX/cairoon` package from this module and normal
 MoonBit test support; it must not import cairoon implementation packages or
-repeat Cairo flags. `scripts/check-downstream-consumer.sh` must name and copy
+repeat Cairo flags. `scripts/check-downstream-consumer.mbtx` must name and copy
 every fixture source explicitly. `scripts/reliability/gates.py` must reject a
 missing, extra, reordered, or renamed source and any missing named workflow.
 Every source, extracted-package, and unmodified cross-host archive run must
@@ -280,7 +280,7 @@ quoted compiler/linker arguments, emit only protocol JSON on stdout, and never
 print the supplied environment. It emits compile flags through
 `${build.CAIRO_CFLAGS}` and one propagated link configuration owned by
 `CAIMEOX/cairoon/native`. Python 3 and `pkg-config` are therefore downstream
-build requirements. `scripts/configure-cairo-constants.sh` remains responsible
+build requirements. `scripts/configure-cairo-constants.mbtx` remains responsible
 only for committed compile-time version/feature constants; it must never edit
 package manifests.
 
@@ -564,7 +564,7 @@ scaled-font wrappers should call `@glyph.field_arrays` instead of re-expanding
 glyph fields in the facade package. The second accepted probe is
 `src/core/constants`: it owns pure primitive Cairo version, feature, MIME, tag,
 PDF outline, and color-palette constants, while the facade re-exports the same
-public names with `pub const` aliases. `scripts/configure-cairo-constants.sh` must
+public names with `pub const` aliases. `scripts/configure-cairo-constants.mbtx` must
 update and check the child package constants so `pkg-config` remains the source
 of truth for generated version and feature constants.
 
@@ -661,7 +661,7 @@ must live beside `src/native/moon.pkg`; test-only oracle C files must live
 beside `src/tests/oracle/native/moon.pkg`. Keep files small enough to review as
 a coherent object-family binding. If a file grows past the scale of pycairo's
 corresponding file without a concrete reason, split it before adding more API
-surface. `scripts/check-source-size-budget.py` enforces one 600-line ceiling
+surface. `scripts/check-source-size-budget.mbtx` enforces one 600-line ceiling
 for every checked MoonBit, C, header, Python, and shell source file. There is
 no larger general-source exception. It also caps append-only Markdown under
 `docs/` at 600 lines per history volume, ordinary hand-written Markdown at
@@ -1100,7 +1100,7 @@ and nontrivial edge cases. A doc comment may link to those family notes instead
 of repeating a large example, but a bare method name or signature is not a
 description.
 
-`scripts/check-public-docs.py` audits every public declaration in direct
+`scripts/check-public-docs.mbtx` audits every public declaration in direct
 `src/*.mbt` facade files and the three intentionally published support owners:
 `src/core/constants/constants.mbt`, `src/core/glyph/glyph.mbt`, and
 `src/native/native_anchor.mbt`. The executable `src/docs/prelude.mbt` package
@@ -1160,7 +1160,7 @@ What does not transfer directly:
 MoonBit reliability requirements and remaining work:
 
 - `moon check --target native --deny-warn --warn-list +73` must pass from a
-  clean build. `scripts/verify.sh` must run that exact command, and
+  clean build. `scripts/verify.mbtx` must run that exact command, and
   `scripts/check-reliability-ledger.py` must reject a downgrade that omits the
   unnecessary-annotation check.
 - ASan/LSan runs for every C stub path.
@@ -1202,7 +1202,7 @@ MoonBit reliability requirements and remaining work:
   exact order: checkout with
   `actions/checkout@v6`; platform dependencies; the MoonBit installer using
   `https://cli.moonbitlang.com/install/unix.sh`; `moon update`; tool versions;
-  `scripts/configure-cairo-constants.sh`; then its reliability gate. The Ubuntu
+  `scripts/configure-cairo-constants.mbtx`; then its reliability gate. The Ubuntu
   native dependency command must install `pkg-config libcairo2-dev
   build-essential`; the Ubuntu sanitizer command must additionally install
   `libfontconfig1-dev clang llvm`; macOS must install `cairo pkg-config`.
@@ -1223,9 +1223,9 @@ MoonBit reliability requirements and remaining work:
   six support-package files plus all four focused reliability test modules
   byte-for-byte; a missing or altered dependency is a publication failure. It
   must also require `scripts/matrix/Dockerfile`,
-  `scripts/matrix/run-lane.sh`, and `scripts/test-cairo-matrix.sh` byte-for-byte
+  `scripts/matrix/run-lane.sh`, and `scripts/test-cairo-matrix.mbtx` byte-for-byte
   so an extracted publication can reproduce every local Linux lane.
-- `scripts/test-cairo-matrix.sh all` must include the host lane plus the named
+- `scripts/test-cairo-matrix.mbtx all` must include the host lane plus the named
   `ubuntu-24.04-system`, `cairo-1.15.10`, and `cairo-1.18.4` lanes. The
   Dockerfile must expose separate `system-cairo` and `exact-cairo` targets over
   a shared pinned base and runner. The system target must reject any Cairo
@@ -1359,7 +1359,7 @@ A migrated API is done only when:
 - Public MoonBit wrappers compile with
   `moon check --target native --deny-warn --warn-list +73`.
 - Tests pass with `moon test --target native --deny-warn`.
-- `scripts/verify.sh` treats MoonBit compiler warnings as release blockers for
+- `scripts/verify.mbtx` treats MoonBit compiler warnings as release blockers for
   native check, support-package tests, extracted black-box/oracle tests, full
   native tests, and targeted clang/ASan test-package runs.
 - All production and oracle C stubs compile as C11 with `-Wall -Wextra`,

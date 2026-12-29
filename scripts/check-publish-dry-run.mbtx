@@ -1,0 +1,376 @@
+----
+import {
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+let server_status_prefix : String = "Server status: "
+
+///|
+let extracted_check_marker : String = "running moon check on extracted package"
+
+///|
+let success_detail : String = "Dry run completed successfully. No changes were made."
+
+///|
+let publish_failure_banner : String = "Error: `moon publish` failed"
+
+///|
+async fn eprintln(msg : String) -> Unit {
+  @stdio.stderr.text.write_string(msg + "\n")
+}
+
+///|
+fn detect_repo_root() -> String {
+  let args = @env.args()
+  if args.length() > 0 {
+    let arg0 = args[0]
+    match arg0.find("/scripts/_build/") {
+      Some(idx) => return arg0[:idx].to_owned()
+      None => ()
+    }
+  }
+  match @env.current_dir() {
+    Some(dir) => dir
+    None => "."
+  }
+}
+
+///|
+fn split_lines(text : String) -> Array[String] {
+  let out : Array[String] = []
+  let len = text.length()
+  if len == 0 {
+    return out
+  }
+  let mut i = 0
+  let mut start = 0
+  while i < len {
+    let c = text[i]
+    if c == '\r' {
+      out.push(text[start:i].to_owned())
+      if i + 1 < len && text[i + 1] == '\n' {
+        i += 2
+      } else {
+        i += 1
+      }
+      start = i
+    } else if c == '\n' {
+      out.push(text[start:i].to_owned())
+      i += 1
+      start = i
+    } else {
+      i += 1
+    }
+  }
+  if start < len {
+    out.push(text[start:len].to_owned())
+  }
+  out
+}
+
+///|
+fn trim_right_ws(s : String) -> String {
+  let mut end = s.length()
+  while end > 0 {
+    let c = s[end - 1]
+    if c == ' ' || c == '\t' || c == '\r' || c == '\n' {
+      end -= 1
+    } else {
+      break
+    }
+  }
+  s[:end].to_owned()
+}
+
+///|
+fn match_quoted_assignment(line : String, key : String) -> String? {
+  if !line.has_prefix(key) {
+    return None
+  }
+  let mut rest = line[key.length():].to_owned()
+  let mut i = 0
+  while i < rest.length() && (rest[i] == ' ' || rest[i] == '\t') {
+    i += 1
+  }
+  if i >= rest.length() || rest[i] != '=' {
+    return None
+  }
+  i += 1
+  while i < rest.length() && (rest[i] == ' ' || rest[i] == '\t') {
+    i += 1
+  }
+  rest = rest[i:].to_owned()
+  if !rest.has_prefix("\"") {
+    return None
+  }
+  let inner = rest[1:].to_owned()
+  match inner.find("\"") {
+    None => None
+    Some(end_quote) => {
+      let val = inner[:end_quote].to_owned()
+      let trailing = inner[end_quote + 1:].trim().to_owned()
+      if trailing.length() == 0 && val.length() > 0 {
+        Some(val)
+      } else {
+        None
+      }
+    }
+  }
+}
+
+///|
+fn parse_module_identity(
+  path : String,
+  text : String,
+) -> Result[(String, String), String] {
+  let names : Array[String] = []
+  let versions : Array[String] = []
+  for line in split_lines(text) {
+    match match_quoted_assignment(line, "name") {
+      Some(v) => names.push(v)
+      None => ()
+    }
+    match match_quoted_assignment(line, "version") {
+      Some(v) => versions.push(v)
+      None => ()
+    }
+  }
+  if names.length() != 1 {
+    return Err(path + ": expected exactly one module name")
+  }
+  if versions.length() != 1 {
+    return Err(path + ": expected exactly one module version")
+  }
+  Ok((names[0], versions[0]))
+}
+
+///|
+fn validate_publish_output(
+  output : String,
+  returncode : Int32,
+  module_name : String,
+  module_version : String,
+) -> Array[String] {
+  let errors : Array[String] = []
+  let lines = split_lines(output)
+  if returncode != 0 && returncode != 255 {
+    errors.push(
+      "moon publish --dry-run returned unexpected status " +
+      returncode.to_string(),
+    )
+  } else if returncode == 255 {
+    let error_lines : Array[String] = []
+    for line in lines {
+      if line.has_prefix("Error:") {
+        error_lines.push(line)
+      }
+    }
+    let exact_single = error_lines.length() == 1 &&
+      error_lines[0] == publish_failure_banner
+    let ends_with_banner = trim_right_ws(output).has_suffix(
+      publish_failure_banner,
+    )
+    if !exact_single || !ends_with_banner {
+      errors.push(
+        "moon status 255 is accepted only with its exact trailing publish-failure banner",
+      )
+    }
+  } else {
+    let mut has_error = false
+    for line in lines {
+      if line.has_prefix("Error:") {
+        has_error = true
+        break
+      }
+    }
+    if has_error {
+      errors.push("moon status 0 must not include an error banner")
+    }
+  }
+
+  let mut check_count = 0
+  let mut extracted_check_count = 0
+  let server_lines : Array[String] = []
+  for line in lines {
+    if line == "Check passed" {
+      check_count += 1
+    }
+    if line == extracted_check_marker {
+      extracted_check_count += 1
+    }
+    if line.has_prefix(server_status_prefix) {
+      server_lines.push(line)
+    }
+  }
+  if check_count != 2 {
+    errors.push(
+      "publish dry-run must pass exactly the source and extracted checks; found " +
+      check_count.to_string() +
+      " successful checks",
+    )
+  }
+  if extracted_check_count != 1 {
+    errors.push(
+      "publish dry-run must check the extracted package exactly once; found " +
+      extracted_check_count.to_string() +
+      " markers",
+    )
+  }
+  if output.contains("moon check failed") {
+    errors.push("publish dry-run reported a failed Moon check")
+  }
+
+  let expected_package = "The dry-run was made for package " +
+    module_name +
+    " version " +
+    module_version +
+    "."
+  let expected_response = server_status_prefix +
+    "202 Accepted, detail: " +
+    success_detail +
+    " " +
+    expected_package
+  if server_lines.length() != 1 || server_lines[0] != expected_response {
+    errors.push(
+      "publish dry-run must report one exact 202/no-change response for the packaged module; found " +
+      server_lines.length().to_string() +
+      " lines",
+    )
+  }
+  errors
+}
+
+///|
+fn parse_int(s : String) -> Int32? {
+  if s.length() == 0 {
+    return None
+  }
+  let mut val = 0
+  for ch in s {
+    if ch >= '0' && ch <= '9' {
+      val = val * 10 + (ch.to_int() - '0'.to_int())
+    } else {
+      return None
+    }
+  }
+  Some(val)
+}
+
+///|
+fn main {
+  let all_args = @env.args()
+  let mut moon_bin = "moon"
+  let mut repo_root = detect_repo_root()
+  let mut validate_file = ""
+  let mut validate_exit_code = 255
+  let mut override_name = ""
+  let mut override_version = ""
+
+  let mut i = 1
+  while i < all_args.length() {
+    let arg = all_args[i]
+    if arg == "--moon" && i + 1 < all_args.length() {
+      moon_bin = all_args[i + 1]
+      i += 2
+    } else if arg == "--repo-root" && i + 1 < all_args.length() {
+      repo_root = all_args[i + 1]
+      i += 2
+    } else if arg == "--validate-file" && i + 1 < all_args.length() {
+      validate_file = all_args[i + 1]
+      i += 2
+    } else if arg == "--exit-code" && i + 1 < all_args.length() {
+      match parse_int(all_args[i + 1]) {
+        Some(n) => validate_exit_code = n
+        None => {
+          eprintln("error: invalid --exit-code: " + all_args[i + 1])
+          @env.exit(2)
+        }
+      }
+      i += 2
+    } else if arg == "--name" && i + 1 < all_args.length() {
+      override_name = all_args[i + 1]
+      i += 2
+    } else if arg == "--version" && i + 1 < all_args.length() {
+      override_version = all_args[i + 1]
+      i += 2
+    } else if arg == "--help" || arg == "-h" {
+      println(
+        "Usage: moon run scripts/check-publish-dry-run.mbtx [-- --moon PATH] [--repo-root DIR]",
+      )
+      @env.exit(0)
+    } else {
+      eprintln("error: unknown argument: " + arg)
+      @env.exit(2)
+    }
+  }
+
+  let (module_name, module_version) = if override_name.length() > 0 &&
+    override_version.length() > 0 {
+    (override_name, override_version)
+  } else {
+    let mod_path = repo_root + "/moon.mod"
+    let mod_text = @fs.read_text(mod_path) catch {
+      err => {
+        eprintln(mod_path + ": " + err.to_string())
+        @env.exit(1)
+      }
+    }
+    match parse_module_identity(mod_path, mod_text) {
+      Ok(pair) => pair
+      Err(msg) => {
+        eprintln(msg)
+        @env.exit(1)
+      }
+    }
+  }
+
+  let (output, returncode) = if validate_file.length() > 0 {
+    let text = @fs.read_text(validate_file) catch {
+      err => {
+        eprintln(validate_file + ": " + err.to_string())
+        @env.exit(1)
+      }
+    }
+    (text, validate_exit_code)
+  } else {
+    let res = @process.run(
+      moon_bin,
+      ["publish", "--dry-run"],
+      cwd=repo_root,
+      stdout=@process.Collect,
+      stderr=@process.DuplicateStdout,
+      accepted_exit_code=fn(_) { true },
+    ) catch {
+      err => {
+        eprintln(err.to_string())
+        @env.exit(1)
+      }
+    }
+    (res.stdout_text(), res.exit_code)
+  }
+
+  if validate_file.length() == 0 {
+    @stdio.stdout.text.write_string(output)
+  }
+  let errors = validate_publish_output(
+    output, returncode, module_name, module_version,
+  )
+  if errors.length() > 0 {
+    for err in errors {
+      eprintln(err)
+    }
+    @env.exit(1)
+  }
+  println(
+    "Moon publish dry-run accepted " +
+    module_name +
+    "@" +
+    module_version +
+    "; no registry changes were made.",
+  )
+}

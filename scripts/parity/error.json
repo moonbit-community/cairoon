@@ -16,7 +16,7 @@
       "runtime": ["src/tests/status/core/status_error_test.mbt::status error mapping classifies every cairo status"],
       "static_api": [
         "pub fn check_status(Status) -> Unit raise CairoError",
-        "pub suberror CairoError {\n  CairoError(Status, String)\n  CairoMemoryError(Status, String)\n  CairoIOError(Status, String)\n  CairoInvalidArgument(Status, String)\n} derive(@debug.Debug)",
+        "#derive(@debug.Debug)\npub suberror CairoError {\n  CairoError(Status, String)\n  CairoMemoryError(Status, String)\n  CairoIOError(Status, String)\n  CairoInvalidArgument(Status, String)\n}",
         "pub fn Status::message(Self) -> String"
       ],
       "adaptation": "Cairo statuses map exhaustively to general, memory, IO, or invalid-argument suberrors. Payloads are immutable typed values, so Python-style status reassignment/deletion is unavailable."

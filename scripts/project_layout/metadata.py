@@ -96,14 +96,19 @@ def check_source_root(
         errors.append('moon.mod: missing source = "src"')
     if 'readme = "src/README.mbt.md"' not in moon_mod_text:
         errors.append('moon.mod: readme must point at src/README.mbt.md')
-    exclude_match = re.search(
-        r"exclude\s*:\s*\[(?P<entries>[^\]]*)\]",
-        moon_mod_text,
-        re.DOTALL,
+    moonignore = repo_root / ".moonignore"
+    moonignore_lines = (
+        {
+            line.strip().rstrip("/")
+            for line in moonignore.read_text(encoding="utf-8").splitlines()
+            if line.strip() and not line.strip().startswith("#")
+        }
+        if moonignore.exists()
+        else set()
     )
-    if exclude_match is None or '"integration"' not in exclude_match.group("entries"):
+    if "integration" not in moonignore_lines:
         errors.append(
-            'moon.mod: publishing must exclude the integration consumer fixture'
+            ".moonignore: publishing must exclude the integration consumer fixture"
         )
     return errors
 

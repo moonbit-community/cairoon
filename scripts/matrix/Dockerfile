@@ -26,7 +26,7 @@ RUN apt-get update \
         zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
-ARG MOONBIT_INSTALL_VERSION=0.10.18+6c83a7f62
+ARG MOONBIT_INSTALL_VERSION=1.0.0-rc3+59b6157b9
 
 RUN printf '%s\n' \
         'retry = 5' \

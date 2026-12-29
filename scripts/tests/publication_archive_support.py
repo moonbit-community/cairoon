@@ -33,7 +33,7 @@ EXPECTED_RELIABILITY_SUPPORT = frozenset(
         "scripts/reliability/yaml_subset.py",
         "scripts/matrix/Dockerfile",
         "scripts/matrix/run-lane.sh",
-        "scripts/test-cairo-matrix.sh",
+        "scripts/test-cairo-matrix.mbtx",
         "scripts/tests/test_ci_workflow.py",
         "scripts/tests/test_reliability_ledger.py",
         "scripts/tests/test_reliability_ledger_evidence.py",
@@ -63,7 +63,7 @@ EXPECTED_DOCUMENTATION_SUPPORT = (
             "docs/api-audit/README.md",
             "docs/audit/README.md",
             "docs/testing/README.md",
-            "scripts/check-source-size-budget.py",
+            "scripts/check-source-size-budget.mbtx",
             "scripts/tests/test_source_size_budget.py",
         }
     )
@@ -88,7 +88,7 @@ VALID_MEMBER_NAMES = frozenset(
         "scripts/check-api-inventory.py",
         "scripts/check-external-owners.py",
         "scripts/check-publication-archive.py",
-        "scripts/check-publish-dry-run.py",
+        "scripts/check-publish-dry-run.mbtx",
         "scripts/lifetime/owners.json",
         "scripts/tests/publication_archive_support.py",
         "scripts/tests/test_publication_archive.py",

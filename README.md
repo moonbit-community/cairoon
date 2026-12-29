@@ -52,7 +52,7 @@ For a local checkout:
 ```sh
 moon check --target native
 moon test --target native
-./scripts/check-downstream-consumer.sh
+moon run scripts/check-downstream-consumer.mbtx
 ```
 
 `moon.mod` runs `scripts/build/cairo_config.py` before native builds. It asks
@@ -188,7 +188,7 @@ Run the local reliability gate before depending on a checkout or cutting a
 release:
 
 ```sh
-./scripts/verify.sh
+moon run scripts/verify.mbtx
 ```
 
 The gate checks formatting, generated Cairo-constant drift, the pre-build
@@ -212,7 +212,7 @@ Run the instrumented public-package coverage audit after implementation or
 test changes and before a release candidate:
 
 ```sh
-python3 ./scripts/check-public-coverage.py --analyze
+moon run scripts/check-public-coverage.mbtx -- --analyze
 ```
 
 It queries the linked Cairo version, selects exact semver-scoped exceptions,
@@ -227,16 +227,16 @@ host-specific include or library paths cannot hide in a release artifact.
 Before a release candidate, run all Linux compatibility lanes locally:
 
 ```sh
-./scripts/test-cairo-matrix.sh ubuntu-24.04-system
-./scripts/test-cairo-matrix.sh cairo-1.15.10
-./scripts/test-cairo-matrix.sh cairo-1.18.4
+moon run scripts/test-cairo-matrix.mbtx ubuntu-24.04-system
+moon run scripts/test-cairo-matrix.mbtx cairo-1.15.10
+moon run scripts/test-cairo-matrix.mbtx cairo-1.18.4
 ```
 
 To replay the Ubuntu lane as x86_64 from Apple Silicon without using hosted CI,
 select a Rosetta-backed Docker context explicitly:
 
 ```sh
-./scripts/test-cairo-matrix.sh ubuntu-24.04-system \
+moon run scripts/test-cairo-matrix.mbtx -- ubuntu-24.04-system \
   --platform linux/amd64 \
   --docker-context colima-cairoon-rosetta
 ```

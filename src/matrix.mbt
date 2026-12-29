@@ -4,6 +4,7 @@
 /// Points are transformed as `x' = xx*x + xy*y + x0` and
 /// `y' = yx*x + yy*y + y0`. All transformation methods return new values;
 /// they never mutate the receiver as pycairo's corresponding methods do.
+#derive(Eq, Debug)
 pub struct Matrix {
   xx : Double
   yx : Double
@@ -11,7 +12,7 @@ pub struct Matrix {
   yy : Double
   x0 : Double
   y0 : Double
-} derive(Eq, Debug)
+}
 
 ///|
 /// Construct a matrix from `(xx, yx, xy, yy, x0, y0)` components.

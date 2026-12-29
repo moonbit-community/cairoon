@@ -4,12 +4,13 @@
 /// Move and line elements store their endpoint. Curve elements store the
 /// first control point, second control point, and endpoint in that order.
 /// Coordinates use the user space in effect when the path was copied.
+#derive(Eq, Debug)
 pub(all) enum PathSegment {
   PathSegmentMoveTo(Double, Double)
   PathSegmentLineTo(Double, Double)
   PathSegmentCurveTo(Double, Double, Double, Double, Double, Double)
   PathSegmentClosePath
-} derive(Eq, Debug)
+}
 
 ///|
 /// Return the Cairo path-data discriminator for this segment.
@@ -221,6 +222,7 @@ pub extend PathSegment with @debug.Debug::{to_repr}
 pub extend Path with Eq::{not_equal}
 
 ///|
+#warnings("-deprecated")
 pub extend Path with Compare::{op_lt, op_le, op_ge, compare, op_gt}
 
 ///|

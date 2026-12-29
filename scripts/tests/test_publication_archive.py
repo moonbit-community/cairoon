@@ -174,7 +174,7 @@ class PublicationArchiveCheckerTests(support.PublicationArchiveTestCase):
 
     def test_missing_publish_dry_run_tooling_fails(self) -> None:
         for member_name in (
-            "scripts/check-publish-dry-run.py",
+            "scripts/check-publish-dry-run.mbtx",
             "scripts/tests/test_publish_dry_run.py",
         ):
             with self.subTest(member_name=member_name):
@@ -191,7 +191,7 @@ class PublicationArchiveCheckerTests(support.PublicationArchiveTestCase):
 
     def test_altered_publish_dry_run_tooling_fails(self) -> None:
         for member_name in (
-            "scripts/check-publish-dry-run.py",
+            "scripts/check-publish-dry-run.mbtx",
             "scripts/tests/test_publish_dry_run.py",
         ):
             with self.subTest(member_name=member_name):

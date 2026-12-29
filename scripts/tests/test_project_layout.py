@@ -171,6 +171,7 @@ class SourceRootMetadataTests(unittest.TestCase):
         *,
         preferred_target: bool = True,
         supported_targets: bool = True,
+        exclude_integration: bool = True,
     ) -> None:
         lines = [
             'name = "CAIMEOX/cairoon"',
@@ -181,8 +182,12 @@ class SourceRootMetadataTests(unittest.TestCase):
             lines.append('preferred_target = "native"')
         if supported_targets:
             lines.append('supported_targets = "native"')
-        lines.append('options(exclude: [ "integration" ])')
         self.moon_mod.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        moonignore = self.root / ".moonignore"
+        if exclude_integration:
+            moonignore.write_text("integration/\n", encoding="utf-8")
+        elif moonignore.exists():
+            moonignore.unlink()
 
     def check(self) -> list[str]:
         with mock.patch.multiple(
@@ -209,6 +214,10 @@ class SourceRootMetadataTests(unittest.TestCase):
         errors = self.check()
 
         self.assertTrue(any("supported_targets" in error for error in errors), errors)
+
+        self.write_module(exclude_integration=False)
+        errors = self.check()
+        self.assertTrue(any(".moonignore" in error for error in errors), errors)
 
 
 class NativeBuildConfigurationLayoutTests(unittest.TestCase):

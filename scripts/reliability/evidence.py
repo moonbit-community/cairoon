@@ -257,10 +257,10 @@ def check_testing_doc(
         "cairoon is a locally verified portable binding rather than a "
         "release-qualified product",
         "scripts/check-reliability-ledger.py",
-        "scripts/check-public-docs.py",
-        "scripts/check-public-coverage.py --analyze",
-        "./scripts/test-cairo-matrix.sh cairo-1.15.10",
-        "./scripts/test-cairo-matrix.sh cairo-1.18.4",
+        "scripts/check-public-docs.mbtx",
+        "scripts/check-public-coverage.mbtx -- --analyze",
+        "moon run scripts/test-cairo-matrix.mbtx cairo-1.15.10",
+        "moon run scripts/test-cairo-matrix.mbtx cairo-1.18.4",
         "scripts/sanitizers/probes/cairo_recording_snapshot_probe.c",
         "scripts/sanitizers/probes/cairo_pdf_jbig2_missing_probe.c",
     )

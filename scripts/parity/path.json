@@ -40,7 +40,7 @@
       "static_api": [
         "pub fn Path::iter(Self) -> Iter[PathSegment] raise CairoError",
         "pub fn PathSegment::components(Self) -> (PathDataType, Array[Double])",
-        "pub(all) enum PathDataType {\n  PathMoveTo\n  PathLineTo\n  PathCurveTo\n  PathClosePath\n} derive(Eq, @debug.Debug)"
+        "#derive(Eq, @debug.Debug)\npub(all) enum PathDataType {\n  PathMoveTo\n  PathLineTo\n  PathCurveTo\n  PathClosePath\n}"
       ],
       "adaptation": "Iteration yields a closed PathSegment enum. components exposes the pycairo-compatible (PathDataType, coordinates) view without dynamic tuples."
     }

@@ -4,12 +4,13 @@
 /// Every variant carries the originating Cairo status and its diagnostic
 /// message. Memory, I/O, and invalid-argument failures have dedicated
 /// variants so callers can handle those classes without inspecting strings.
+#derive(Debug)
 pub suberror CairoError {
   CairoError(Status, String)
   CairoMemoryError(Status, String)
   CairoIOError(Status, String)
   CairoInvalidArgument(Status, String)
-} derive(Debug)
+}
 
 ///|
 /// Raise the appropriate `CairoError` variant unless `status` is `Success`.

@@ -54,7 +54,7 @@ moon test src/contract --target native --deny-warn -v
 ```
 
 This repository includes that setup as an executable example. From the
-cairoon checkout, `./scripts/check-downstream-consumer.sh` verifies local
+cairoon checkout, `moon run scripts/check-downstream-consumer.mbtx` verifies local
 workspace resolution, native linking, six representative rendering/lifetime/
 value/error/stream workflows, publication exclusion, and the same 6/6 flow
 against the extracted `moon package` archive using `integration/consumer`.
@@ -314,7 +314,7 @@ release trampoline so retained acquired-surface wrappers are released.
    comparisons for PDF/PS/SVG.
 4. Add output marker checks only for stable backend syntax. Dynamic SVG
    `source-*` ids and PS `CreationDate` are normalized in test helpers.
-5. Run `./scripts/verify.sh` before considering a migrated slice complete.
+5. Run `moon run scripts/verify.mbtx` before considering a migrated slice complete.
 
 ## Known Differences
 

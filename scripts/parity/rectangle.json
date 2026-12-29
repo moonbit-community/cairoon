@@ -15,7 +15,7 @@
     "test_type": {
       "runtime": ["src/tests/value/pycairo/value_pycairo_parity_test.mbt::pycairo rectangle tuple-like fixture"],
       "static_api": [
-        "pub struct Rectangle {\n  x : Double\n  y : Double\n  width : Double\n  height : Double\n} derive(Eq, Hash, @debug.Debug)",
+        "#derive(Eq, Hash, @debug.Debug)\npub struct Rectangle {\n  x : Double\n  y : Double\n  width : Double\n  height : Double\n}",
         "pub fn Rectangle::new(Double, Double, Double, Double) -> Self",
         "pub fn Rectangle::components(Self) -> (Double, Double, Double, Double)",
         "pub fn Rectangle::at(Self, Int32) -> Double raise CairoError"

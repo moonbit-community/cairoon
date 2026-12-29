@@ -27,7 +27,7 @@
         "src/tests/matrix/pycairo/matrix_pycairo_parity_test.mbt::pycairo matrix translate scale and rotate fixtures"
       ],
       "static_api": [
-        "pub struct Matrix {\n  xx : Double\n  yx : Double\n  xy : Double\n  yy : Double\n  x0 : Double\n  y0 : Double\n} derive(Eq, @debug.Debug)",
+        "#derive(Eq, @debug.Debug)\npub struct Matrix {\n  xx : Double\n  yx : Double\n  xy : Double\n  yy : Double\n  x0 : Double\n  y0 : Double\n}",
         "pub fn Matrix::new(xx? : Double, yx? : Double, xy? : Double, yy? : Double, x0? : Double, y0? : Double) -> Self",
         "pub impl Mul for Matrix"
       ],
@@ -47,7 +47,7 @@
         "src/tests/matrix/pycairo/matrix_pycairo_parity_test.mbt::pycairo matrix translate scale and rotate fixtures"
       ],
       "static_api": [
-        "pub struct Matrix {\n  xx : Double\n  yx : Double\n  xy : Double\n  yy : Double\n  x0 : Double\n  y0 : Double\n} derive(Eq, @debug.Debug)",
+        "#derive(Eq, @debug.Debug)\npub struct Matrix {\n  xx : Double\n  yx : Double\n  xy : Double\n  yy : Double\n  x0 : Double\n  y0 : Double\n}",
         "pub fn Matrix::scale(Self, Double, Double) -> Self"
       ],
       "static_absent": ["pub struct Matrix {\n  mut xx : Double"],

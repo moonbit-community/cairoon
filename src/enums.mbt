@@ -1,5 +1,6 @@
 ///|
 /// Controls how Cairo antialiases rasterized shapes and text.
+#derive(Eq, Debug)
 pub(all) enum Antialias {
   AntialiasDefault = 0
   AntialiasNone = 1
@@ -8,7 +9,7 @@ pub(all) enum Antialias {
   AntialiasFast = 4
   AntialiasGood = 5
   AntialiasBest = 6
-} derive(Eq, Debug)
+}
 
 ///|
 fn antialias_from_raw(raw : Int32) -> Antialias raise CairoError {
@@ -43,17 +44,19 @@ fn antialias_to_raw(antialias : Antialias) -> Int32 {
 
 ///|
 /// Describes which color and alpha channels a surface stores.
+#derive(Eq, Debug)
 pub(all) enum Content {
   ContentColor = 0x1000
   ContentAlpha = 0x2000
   ContentColorAlpha = 0x3000
-} derive(Eq, Debug)
+}
 
 ///|
 /// Identifies the backend that owns a Cairo surface.
 ///
 /// Availability of a constructor for a backend depends on the linked Cairo
 /// build; this enum can still describe surfaces returned by Cairo.
+#derive(Eq, Debug)
 pub(all) enum SurfaceType {
   SurfaceTypeImage = 0
   SurfaceTypePdf = 1
@@ -80,10 +83,11 @@ pub(all) enum SurfaceType {
   SurfaceTypeSkia = 22
   SurfaceTypeSubsurface = 23
   SurfaceTypeCogl = 24
-} derive(Eq, Debug)
+}
 
 ///|
 /// Identifies the backend that owns a Cairo device.
+#derive(Eq, Debug)
 pub(all) enum DeviceType {
   DeviceTypeDrm = 0
   DeviceTypeGl = 1
@@ -93,22 +97,24 @@ pub(all) enum DeviceType {
   DeviceTypeXml = 5
   DeviceTypeCogl = 6
   DeviceTypeWin32 = 7
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selects the winding or even-odd rule used to fill a path.
+#derive(Eq, Debug)
 pub(all) enum FillRule {
   FillWinding = 0
   FillEvenOdd = 1
-} derive(Eq, Debug)
+}
 
 ///|
 /// Controls whether font metrics are snapped to the device pixel grid.
+#derive(Eq, Debug)
 pub(all) enum HintMetrics {
   HintMetricsDefault = 0
   HintMetricsOff = 1
   HintMetricsOn = 2
-} derive(Eq, Debug)
+}
 
 ///|
 fn hint_metrics_from_raw(raw : Int32) -> HintMetrics raise CairoError {
@@ -137,11 +143,12 @@ fn hint_metrics_to_raw(hint_metrics : HintMetrics) -> Int32 {
 /// Controls whether color glyph data may be rendered.
 ///
 /// Color-mode support requires Cairo 1.18 or newer.
+#derive(Eq, Debug)
 pub(all) enum ColorMode {
   ColorModeDefault = 0
   ColorModeNoColor = 1
   ColorModeColor = 2
-} derive(Eq, Debug)
+}
 
 ///|
 fn color_mode_from_raw(raw : Int32) -> ColorMode raise CairoError {
@@ -170,23 +177,25 @@ fn color_mode_to_raw(color_mode : ColorMode) -> Int32 {
 /// Selects the quality/performance tradeoff for pattern dithering.
 ///
 /// Dither state requires Cairo 1.18 or newer.
+#derive(Eq, Debug)
 pub(all) enum Dither {
   DitherNone = 0
   DitherDefault = 1
   DitherFast = 2
   DitherGood = 3
   DitherBest = 4
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selects the amount of outline adjustment used when hinting fonts.
+#derive(Eq, Debug)
 pub(all) enum HintStyle {
   HintStyleDefault = 0
   HintStyleNone = 1
   HintStyleSlight = 2
   HintStyleMedium = 3
   HintStyleFull = 4
-} derive(Eq, Debug)
+}
 
 ///|
 fn hint_style_from_raw(raw : Int32) -> HintStyle raise CairoError {
@@ -217,13 +226,14 @@ fn hint_style_to_raw(hint_style : HintStyle) -> Int32 {
 
 ///|
 /// Describes the physical order of subpixels on a display.
+#derive(Eq, Debug)
 pub(all) enum SubpixelOrder {
   SubpixelDefault = 0
   SubpixelRgb = 1
   SubpixelBgr = 2
   SubpixelVrgb = 3
   SubpixelVbgr = 4
-} derive(Eq, Debug)
+}
 
 ///|
 fn subpixel_order_from_raw(raw : Int32) -> SubpixelOrder raise CairoError {
@@ -254,22 +264,25 @@ fn subpixel_order_to_raw(subpixel_order : SubpixelOrder) -> Int32 {
 
 ///|
 /// Selects the shape drawn at the end of an open stroked subpath.
+#derive(Eq, Debug)
 pub(all) enum LineCap {
   LineCapButt = 0
   LineCapRound = 1
   LineCapSquare = 2
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selects the shape drawn where two stroked path segments meet.
+#derive(Eq, Debug)
 pub(all) enum LineJoin {
   LineJoinMiter = 0
   LineJoinRound = 1
   LineJoinBevel = 2
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selects the sampling filter used when reading from a pattern.
+#derive(Eq, Debug)
 pub(all) enum Filter {
   Fast = 0
   Good = 1
@@ -277,10 +290,11 @@ pub(all) enum Filter {
   Nearest = 3
   Bilinear = 4
   Gaussian = 5
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selects the Porter-Duff or blend operator used for compositing.
+#derive(Eq, Debug)
 pub(all) enum Operator {
   OperatorClear = 0
   OperatorSource = 1
@@ -311,89 +325,67 @@ pub(all) enum Operator {
   OperatorHslSaturation = 26
   OperatorHslColor = 27
   OperatorHslLuminosity = 28
-} derive(Eq, Debug)
+}
 
 ///|
 /// Controls how a pattern samples outside its natural bounds.
+#derive(Eq, Debug)
 pub(all) enum Extend {
   ExtendNone = 0
   Repeat = 1
   Reflect = 2
   Pad = 3
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selects the slant requested from Cairo's toy font API.
+#derive(Eq, Debug)
 pub(all) enum FontSlant {
   FontSlantNormal = 0
   FontSlantItalic = 1
   FontSlantOblique = 2
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selects the weight requested from Cairo's toy font API.
+#derive(Eq, Debug)
 pub(all) enum FontWeight {
   FontWeightNormal = 0
   FontWeightBold = 1
-} derive(Eq, Debug)
+}
 
 ///|
 /// A PDF language version supported by a Cairo PDF surface.
+#derive(Eq, Debug)
 pub(all) enum PDFVersion {
   PdfVersion1_4 = 0
   PdfVersion1_5 = 1
   PdfVersion1_6 = 2
   PdfVersion1_7 = 3
-} derive(Eq, Debug)
-
-///|
-/// A PostScript language level supported by a Cairo PS surface.
-pub(all) enum PSLevel {
-  PsLevel2 = 0
-  PsLevel3 = 1
-} derive(Eq, Debug)
+}
 
 ///|
 /// Identifies the command stored in a copied Cairo path segment.
+#derive(Eq, Debug)
 pub(all) enum PathDataType {
   PathMoveTo = 0
   PathLineTo = 1
   PathCurveTo = 2
   PathClosePath = 3
-} derive(Eq, Debug)
+}
 
 ///|
 /// Describes whether a rectangle lies inside, outside, or partly in a region.
+#derive(Eq, Debug)
 pub(all) enum RegionOverlap {
   RegionOverlapIn = 0
   RegionOverlapOut = 1
   RegionOverlapPart = 2
-} derive(Eq, Debug)
-
-///|
-/// An SVG language version supported by a Cairo SVG surface.
-pub(all) enum SVGVersion {
-  SvgVersion1_1 = 0
-  SvgVersion1_2 = 1
-} derive(Eq, Debug)
-
-///|
-/// Selects the unit used for a Cairo SVG document's width and height.
-pub(all) enum SVGUnit {
-  SvgUnitUser = 0
-  SvgUnitEm = 1
-  SvgUnitEx = 2
-  SvgUnitPx = 3
-  SvgUnitIn = 4
-  SvgUnitCm = 5
-  SvgUnitMm = 6
-  SvgUnitPt = 7
-  SvgUnitPc = 8
-  SvgUnitPercent = 9
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selects a standard metadata field on a Cairo PDF surface.
+#derive(Eq, Debug)
 pub(all) enum PDFMetadata {
   PdfMetadataTitle = 0
   PdfMetadataAuthor = 1
@@ -402,42 +394,46 @@ pub(all) enum PDFMetadata {
   PdfMetadataCreator = 4
   PdfMetadataCreateDate = 5
   PdfMetadataModDate = 6
-} derive(Eq, Debug)
+}
 
 ///|
 /// A single PDF outline style flag.
 ///
 /// Pass multiple flags with the array-based outline API; raw bitsets are also
 /// available for pycairo compatibility.
+#derive(Eq, Debug)
 pub(all) enum PDFOutlineFlags {
   PdfOutlineOpen = 0x1
   PdfOutlineBold = 0x2
   PdfOutlineItalic = 0x4
-} derive(Eq, Debug)
+}
 
 ///|
 /// Selects human-readable or compact binary Cairo script output.
+#derive(Eq, Debug)
 pub(all) enum ScriptMode {
   ScriptModeAscii = 0
   ScriptModeBinary = 1
-} derive(Eq, Debug)
+}
 
 ///|
 /// Describes the byte order represented by text-to-glyph clusters.
+#derive(Eq, Debug)
 pub(all) enum TextClusterFlags {
   TextClusterNone = 0
   TextClusterBackward = 0x00000001
-} derive(Eq, Debug)
+}
 
 ///|
 /// The observer-surface mode values exposed by pycairo.
 ///
 /// Cairoon's pycairo-compatibility surface currently exposes this enum only;
 /// Cairo's native observer-surface extension is outside the portable API.
+#derive(Eq, Debug)
 pub(all) enum SurfaceObserverMode {
   SurfaceObserverNormal = 0
   SurfaceObserverRecordOperations = 0x1
-} derive(Eq, Debug)
+}
 
 ///|
 pub extend Antialias with Eq::{not_equal, equal}
@@ -536,12 +532,6 @@ pub extend PDFVersion with Eq::{not_equal, equal}
 pub extend PDFVersion with @debug.Debug::{to_repr}
 
 ///|
-pub extend PSLevel with Eq::{not_equal, equal}
-
-///|
-pub extend PSLevel with @debug.Debug::{to_repr}
-
-///|
 pub extend PathDataType with Eq::{not_equal, equal}
 
 ///|
@@ -552,18 +542,6 @@ pub extend RegionOverlap with Eq::{not_equal, equal}
 
 ///|
 pub extend RegionOverlap with @debug.Debug::{to_repr}
-
-///|
-pub extend SVGVersion with Eq::{not_equal, equal}
-
-///|
-pub extend SVGVersion with @debug.Debug::{to_repr}
-
-///|
-pub extend SVGUnit with Eq::{not_equal, equal}
-
-///|
-pub extend SVGUnit with @debug.Debug::{to_repr}
 
 ///|
 pub extend PDFMetadata with Eq::{not_equal, equal}

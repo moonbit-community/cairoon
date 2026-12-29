@@ -34,7 +34,7 @@ RELIABILITY_SUPPORT = frozenset(
         "scripts/reliability/yaml_subset.py",
         "scripts/matrix/Dockerfile",
         "scripts/matrix/run-lane.sh",
-        "scripts/test-cairo-matrix.sh",
+        "scripts/test-cairo-matrix.mbtx",
         "scripts/tests/test_ci_workflow.py",
         "scripts/tests/test_reliability_ledger.py",
         "scripts/tests/test_reliability_ledger_evidence.py",
@@ -64,7 +64,7 @@ DOCUMENTATION_SUPPORT = (
             "docs/api-audit/README.md",
             "docs/audit/README.md",
             "docs/testing/README.md",
-            "scripts/check-source-size-budget.py",
+            "scripts/check-source-size-budget.mbtx",
             "scripts/tests/test_source_size_budget.py",
         }
     )
@@ -89,7 +89,7 @@ REQUIRED_MEMBERS = frozenset(
         "scripts/check-api-inventory.py",
         "scripts/check-external-owners.py",
         "scripts/check-publication-archive.py",
-        "scripts/check-publish-dry-run.py",
+        "scripts/check-publish-dry-run.mbtx",
         "scripts/lifetime/owners.json",
         "scripts/tests/publication_archive_support.py",
         "scripts/tests/test_publication_archive.py",
@@ -121,7 +121,6 @@ REQUIRED_TEXT_MARKERS = {
         'supported_targets = "native"',
         '"moonbitlang/x@',
         '"--moonbit-unstable-prebuild": "scripts/build/cairo_config.py"',
-        'exclude: [ "integration" ]',
     ),
     "CHANGELOG.md": ("# Changelog",),
     "README.md": ("temporarily unstable",),
@@ -142,7 +141,7 @@ REQUIRED_SHA256 = {
     ),
 }
 EXCLUDED_PUBLICATION_ROOTS = frozenset({"_build", "integration"})
-EXCLUDED_PUBLICATION_PARTS = frozenset({"__pycache__"})
+EXCLUDED_PUBLICATION_PARTS = frozenset({"__pycache__", "_build"})
 MODULE_NAME_RE = re.compile(r'^name\s*=\s*"([^"]+)"\s*$', re.MULTILINE)
 MODULE_VERSION_RE = re.compile(r'^version\s*=\s*"([^"]+)"\s*$', re.MULTILINE)
 

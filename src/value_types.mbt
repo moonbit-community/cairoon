@@ -4,12 +4,13 @@
 /// `x` and `y` locate the left and top edges; `width` and `height` give its
 /// size. The coordinate space is defined by the API that produces or consumes
 /// the rectangle.
+#derive(Eq, Hash, Debug)
 pub struct Rectangle {
   x : Double
   y : Double
   width : Double
   height : Double
-} derive(Eq, Hash, Debug)
+}
 
 ///|
 /// Construct a rectangle without validating its dimensions.
@@ -64,12 +65,13 @@ pub fn Rectangle::at(
 ///
 /// `x` and `y` locate the left and top edges; `width` and `height` give its
 /// size in the coordinate space of the consuming API.
+#derive(Eq, Debug)
 pub struct RectangleInt {
   x : Int32
   y : Int32
   width : Int32
   height : Int32
-} derive(Eq, Debug)
+}
 
 ///|
 /// Construct an integer rectangle; omitted components default to zero.
@@ -121,10 +123,11 @@ pub type Glyph = @glyph.Glyph
 /// Cairo requires both counts to be non-negative and at least one to be
 /// nonzero when the value is consumed by a text-cluster API. This pure value
 /// preserves the supplied counts; construction itself performs no validation.
+#derive(Eq, Hash, Debug)
 pub struct TextCluster {
   num_bytes : Int32
   num_glyphs : Int32
-} derive(Eq, Hash, Debug)
+}
 
 ///|
 /// Construct a text cluster from its UTF-8 byte and glyph counts.
@@ -182,6 +185,7 @@ pub fn TextCluster::at(
 /// Bearings locate the ink rectangle relative to the origin; width and height
 /// describe that rectangle; advances locate the next text origin. Metrics can
 /// vary slightly with the current transform because of font hinting.
+#derive(Eq, Hash, Debug)
 pub struct TextExtents {
   x_bearing : Double
   y_bearing : Double
@@ -189,7 +193,7 @@ pub struct TextExtents {
   height : Double
   x_advance : Double
   y_advance : Double
-} derive(Eq, Hash, Debug)
+}
 
 ///|
 /// Construct text extents from six explicit metric values.
@@ -257,11 +261,12 @@ pub fn TextExtents::at(
 ///
 /// `flags` describes glyph traversal order. The arrays are ordinary mutable
 /// MoonBit arrays, so callers should copy them before independent mutation.
+#derive(Eq, Debug)
 pub struct TextGlyphRun {
   glyphs : Array[Glyph]
   clusters : Array[TextCluster]
   flags : TextClusterFlags
-} derive(Eq, Debug)
+}
 
 ///|
 /// Group glyph, cluster, and flag arrays without copying or validating them.
@@ -291,13 +296,14 @@ pub fn TextGlyphRun::components(
 ///
 /// Ascent and descent extend above and below the baseline; height is the
 /// recommended baseline spacing; maximum advances bound glyph-origin motion.
+#derive(Eq, Hash, Debug)
 pub struct FontExtents {
   ascent : Double
   descent : Double
   height : Double
   max_x_advance : Double
   max_y_advance : Double
-} derive(Eq, Hash, Debug)
+}
 
 ///|
 /// Construct font extents from five explicit metric values.

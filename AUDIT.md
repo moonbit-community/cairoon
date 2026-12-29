@@ -51,7 +51,7 @@ not override the current release ledger in `API_INVENTORY.md`.
 
 ## Latest Local Evidence
 
-- `./scripts/verify.sh` passes 226 script tests, 841 native tests, 63 executable
+- `moon run scripts/verify.mbtx` passes 226 script tests, 841 native tests, 63 executable
   docs, all six downstream workflows in every source/archive mode, and every
   discovered package under ASan/LSan/UBSan.
 - Exact Cairo 1.15.10 and Cairo 1.18.4 source lanes pass the same release gate.

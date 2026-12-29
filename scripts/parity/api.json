@@ -108,7 +108,7 @@
         "pub impl Eq for Region"
       ],
       "static_absent": [
-        "pub struct RectangleInt {\n  x : Int32\n  y : Int32\n  width : Int32\n  height : Int32\n} derive(Eq, Hash, @debug.Debug)",
+        "#derive(Eq, Hash, @debug.Debug)\npub struct RectangleInt {\n  x : Int32\n  y : Int32\n  width : Int32\n  height : Int32\n}",
         "pub impl Hash for RectangleInt"
       ],
       "adaptation": "Region construction and boolean operations use explicit typed methods. RectangleInt retains value equality/debug output but deliberately has no Hash implementation, so hash use is rejected statically."

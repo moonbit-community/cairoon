@@ -142,9 +142,10 @@ fn pdf_version_from_raw(raw : Int32) -> PDFVersion raise CairoError {
 /// Use `none`, `of`, `combine`, and `add` for the portable Open/Bold/Italic
 /// bits. `from_bits` preserves an exact pycairo-compatible integer for ported
 /// code; bits outside the known `0x07` mask have no portable Cairo semantics.
+#derive(Eq, @debug.Debug)
 pub struct PDFOutlineFlagSet {
   bits : Int32
-} derive(Eq, @debug.Debug)
+}
 
 ///|
 /// Return this flag's Cairo bit: Open=`0x01`, Bold=`0x02`, Italic=`0x04`.

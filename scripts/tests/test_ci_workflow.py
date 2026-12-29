@@ -67,7 +67,7 @@ class HostedWorkflowGateTests(unittest.TestCase):
         push_branches_anchor = "    branches:\n      - main\n"
         global_env_anchor = (
             "env:\n"
-            "  MOONBIT_INSTALL_VERSION: 0.10.18+6c83a7f62\n"
+            "  MOONBIT_INSTALL_VERSION: 1.0.0-rc3+59b6157b9\n"
         )
         mutations = (
             (
@@ -226,7 +226,7 @@ class HostedWorkflowGateTests(unittest.TestCase):
             ),
             (
                 "generated constants skipped",
-                "        run: scripts/configure-cairo-constants.sh",
+                "        run: moon run scripts/configure-cairo-constants.mbtx",
                 "        run: true",
             ),
             (
@@ -277,8 +277,8 @@ class HostedWorkflowGateTests(unittest.TestCase):
         continuation_mutations = (
             ("checkout scalar continuation", "        uses: actions/checkout@v6", "|| true"),
             ("condition scalar continuation", "        if: runner.os == 'Linux'", "&& false"),
-            ("run scalar continuation", "        run: scripts/configure-cairo-constants.sh", "|| true"),
-            ("parser-shaped run continuation", "        run: scripts/configure-cairo-constants.sh", "x:|| true"),
+            ("run scalar continuation", "        run: moon run scripts/configure-cairo-constants.mbtx", "|| true"),
+            ("parser-shaped run continuation", "        run: moon run scripts/configure-cairo-constants.mbtx", "x:|| true"),
             ("gate sequence continuation", "        run: python3 ./scripts/sanitizers/run.py", "- || true"),
         )
         for label, anchor, continuation in continuation_mutations:

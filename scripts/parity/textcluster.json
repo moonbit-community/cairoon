@@ -15,7 +15,7 @@
     "test_type": {
       "runtime": ["src/tests/value/pycairo/value_pycairo_parity_test.mbt::pycairo text cluster tuple-like fixture"],
       "static_api": [
-        "pub struct TextCluster {\n  num_bytes : Int32\n  num_glyphs : Int32\n} derive(Eq, Hash, @debug.Debug)",
+        "#derive(Eq, Hash, @debug.Debug)\npub struct TextCluster {\n  num_bytes : Int32\n  num_glyphs : Int32\n}",
         "pub fn TextCluster::new(Int32, Int32) -> Self",
         "pub fn TextCluster::components(Self) -> (Int32, Int32)",
         "pub fn TextCluster::at(Self, Int32) -> Int32 raise CairoError"
