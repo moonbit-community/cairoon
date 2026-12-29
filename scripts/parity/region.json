@@ -44,7 +44,7 @@
     "test_rectangles_limits": {
       "runtime": ["src/tests/region/pycairo/region_pycairo_parity_test.mbt::pycairo region rectangle int limits and equality fixture"],
       "static_api": [
-        "pub struct RectangleInt {\n  x : Int32\n  y : Int32\n  width : Int32\n  height : Int32\n} derive(Eq, @debug.Debug)",
+        "#derive(Eq, @debug.Debug)\npub struct RectangleInt {\n  x : Int32\n  y : Int32\n  width : Int32\n  height : Int32\n}",
         "pub fn RectangleInt::new(x? : Int32, y? : Int32, width? : Int32, height? : Int32) -> Self"
       ],
       "adaptation": "MoonBit Int32 is the binding's signed 32-bit cairo int representation, so out-of-range integer literals are compile-time errors while both extrema are runtime tested."
@@ -108,12 +108,12 @@
       ],
       "static_api": [
         "pub impl Eq for Region",
-        "pub struct RectangleInt {\n  x : Int32\n  y : Int32\n  width : Int32\n  height : Int32\n} derive(Eq, @debug.Debug)"
+        "#derive(Eq, @debug.Debug)\npub struct RectangleInt {\n  x : Int32\n  y : Int32\n  width : Int32\n  height : Int32\n}"
       ],
       "static_absent": [
         "pub impl Hash for Region",
         "pub impl Compare for Region",
-        "pub struct RectangleInt {\n  x : Int32\n  y : Int32\n  width : Int32\n  height : Int32\n} derive(Eq, Hash, @debug.Debug)",
+        "#derive(Eq, Hash, @debug.Debug)\npub struct RectangleInt {\n  x : Int32\n  y : Int32\n  width : Int32\n  height : Int32\n}",
         "pub impl Compare for RectangleInt"
       ],
       "adaptation": "Region and RectangleInt preserve value equality while generic hashing, ordering, and heterogeneous equality are unavailable, matching pycairo's protocol behavior through static rejection."

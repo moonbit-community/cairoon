@@ -242,3 +242,17 @@ pub fn Surface::ps_dsc_comment(
     ),
   )
 }
+
+///|
+/// A PostScript language level supported by a Cairo PS surface.
+#derive(Eq, Debug)
+pub(all) enum PSLevel {
+  PsLevel2 = 0
+  PsLevel3 = 1
+}
+
+///|
+pub extend PSLevel with Eq::{not_equal, equal}
+
+///|
+pub extend PSLevel with @debug.Debug::{to_repr}

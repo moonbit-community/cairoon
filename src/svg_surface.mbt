@@ -245,3 +245,39 @@ pub fn Surface::svg_set_document_unit_raw(
     @surface_impl.svg_set_document_unit_raw(self.to_raw(), unit),
   )
 }
+
+///|
+/// An SVG language version supported by a Cairo SVG surface.
+#derive(Eq, Debug)
+pub(all) enum SVGVersion {
+  SvgVersion1_1 = 0
+  SvgVersion1_2 = 1
+}
+
+///|
+/// Selects the unit used for a Cairo SVG document's width and height.
+#derive(Eq, Debug)
+pub(all) enum SVGUnit {
+  SvgUnitUser = 0
+  SvgUnitEm = 1
+  SvgUnitEx = 2
+  SvgUnitPx = 3
+  SvgUnitIn = 4
+  SvgUnitCm = 5
+  SvgUnitMm = 6
+  SvgUnitPt = 7
+  SvgUnitPc = 8
+  SvgUnitPercent = 9
+}
+
+///|
+pub extend SVGVersion with Eq::{not_equal, equal}
+
+///|
+pub extend SVGVersion with @debug.Debug::{to_repr}
+
+///|
+pub extend SVGUnit with Eq::{not_equal, equal}
+
+///|
+pub extend SVGUnit with @debug.Debug::{to_repr}

@@ -3,6 +3,7 @@
 ///
 /// `Success` is the only successful value. The remaining constructors retain
 /// Cairo's numeric ABI so statuses can be classified without string matching.
+#derive(Eq, Debug)
 pub(all) enum Status {
   Success = 0
   NoMemory = 1
@@ -50,7 +51,7 @@ pub(all) enum Status {
   DwriteError = 43
   SvgFontError = 44
   LastStatus = 45
-} derive(Eq, Debug)
+}
 
 ///|
 fn Status::to_raw(self : Status) -> Int32 {

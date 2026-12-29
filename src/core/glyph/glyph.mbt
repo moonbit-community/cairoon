@@ -3,11 +3,12 @@
 ///
 /// `index` is interpreted by the active font backend. Glyph positions are not
 /// cumulative: each `(x, y)` is relative to the overall drawing origin.
+#derive(Eq, Hash, Debug)
 pub struct Glyph {
   index : UInt64
   x : Double
   y : Double
-} derive(Eq, Hash, Debug)
+}
 
 ///|
 /// Construct a glyph from its unsigned font index and user-space origin.

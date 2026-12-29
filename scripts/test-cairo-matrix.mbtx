@@ -205,7 +205,7 @@ async fn run_cairo_lane(
 ) -> Unit {
   let image = "cairoon-local:cairo-" +
     version +
-    "-moon-0.10.18-6c83a7f62" +
+    "-moon-1.0.0-rc3-59b6157b9" +
     platform_image_suffix
   println("\n==> Linux Cairo " + version + " lane")
   run_matrix_image(
@@ -237,7 +237,7 @@ async fn run_ubuntu_24_04_system(
   no_cache : Bool,
   cached_archive : Ref[String],
 ) -> Unit {
-  let image = "cairoon-local:ubuntu-24.04-system-cairo-moon-0.10.18-6c83a7f62" +
+  let image = "cairoon-local:ubuntu-24.04-system-cairo-moon-1.0.0-rc3-59b6157b9" +
     platform_image_suffix
   println("\n==> Ubuntu 24.04 system Cairo lane")
   run_matrix_image(

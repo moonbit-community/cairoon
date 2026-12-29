@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "CAIMEOX/cairoon"
 
 import {
@@ -102,15 +102,17 @@ pub fn check_status(Status) -> Unit raise CairoError
 pub fn[T] run_cairo(() -> T raise CairoError) -> Result[T, CairoError]
 
 // Errors
+#derive(@debug.Debug)
 pub suberror CairoError {
   CairoError(Status, String)
   CairoMemoryError(Status, String)
   CairoIOError(Status, String)
   CairoInvalidArgument(Status, String)
-} derive(@debug.Debug)
+}
 pub fn CairoError::to_repr(Self) -> @debug.Repr
 
 // Types and methods
+#derive(Eq, @debug.Debug)
 pub(all) enum Antialias {
   AntialiasDefault
   AntialiasNone
@@ -119,25 +121,27 @@ pub(all) enum Antialias {
   AntialiasFast
   AntialiasGood
   AntialiasBest
-} derive(Eq, @debug.Debug)
+}
 pub fn Antialias::equal(Self, Self) -> Bool
 pub fn Antialias::not_equal(Self, Self) -> Bool
 pub fn Antialias::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ColorMode {
   ColorModeDefault
   ColorModeNoColor
   ColorModeColor
-} derive(Eq, @debug.Debug)
+}
 pub fn ColorMode::equal(Self, Self) -> Bool
 pub fn ColorMode::not_equal(Self, Self) -> Bool
 pub fn ColorMode::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Content {
   ContentColor
   ContentAlpha
   ContentColorAlpha
-} derive(Eq, @debug.Debug)
+}
 pub fn Content::equal(Self, Self) -> Bool
 pub fn Content::not_equal(Self, Self) -> Bool
 pub fn Content::to_repr(Self) -> @debug.Repr
@@ -290,6 +294,7 @@ pub fn[T] Device::with_finished(Self, () -> T raise CairoError) -> T raise Cairo
 pub impl Eq for Device
 pub impl Hash for Device
 
+#derive(Eq, @debug.Debug)
 pub(all) enum DeviceType {
   DeviceTypeDrm
   DeviceTypeGl
@@ -299,40 +304,44 @@ pub(all) enum DeviceType {
   DeviceTypeXml
   DeviceTypeCogl
   DeviceTypeWin32
-} derive(Eq, @debug.Debug)
+}
 pub fn DeviceType::equal(Self, Self) -> Bool
 pub fn DeviceType::not_equal(Self, Self) -> Bool
 pub fn DeviceType::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Dither {
   DitherNone
   DitherDefault
   DitherFast
   DitherGood
   DitherBest
-} derive(Eq, @debug.Debug)
+}
 pub fn Dither::equal(Self, Self) -> Bool
 pub fn Dither::not_equal(Self, Self) -> Bool
 pub fn Dither::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Extend {
   ExtendNone
   Repeat
   Reflect
   Pad
-} derive(Eq, @debug.Debug)
+}
 pub fn Extend::equal(Self, Self) -> Bool
 pub fn Extend::not_equal(Self, Self) -> Bool
 pub fn Extend::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FillRule {
   FillWinding
   FillEvenOdd
-} derive(Eq, @debug.Debug)
+}
 pub fn FillRule::equal(Self, Self) -> Bool
 pub fn FillRule::not_equal(Self, Self) -> Bool
 pub fn FillRule::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Filter {
   Fast
   Good
@@ -340,18 +349,19 @@ pub(all) enum Filter {
   Nearest
   Bilinear
   Gaussian
-} derive(Eq, @debug.Debug)
+}
 pub fn Filter::equal(Self, Self) -> Bool
 pub fn Filter::not_equal(Self, Self) -> Bool
 pub fn Filter::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, Hash, @debug.Debug)
 pub struct FontExtents {
   ascent : Double
   descent : Double
   height : Double
   max_x_advance : Double
   max_y_advance : Double
-} derive(Eq, Hash, @debug.Debug)
+}
 pub fn FontExtents::component(Self, Int32) -> Double raise CairoError
 pub fn FontExtents::components(Self) -> (Double, Double, Double, Double, Double)
 pub fn FontExtents::equal(Self, Self) -> Bool
@@ -413,23 +423,26 @@ pub fn FontOptions::set_variations(Self, String?) -> Unit raise CairoError
 pub fn FontOptions::status(Self) -> Status
 pub impl Eq for FontOptions
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FontSlant {
   FontSlantNormal
   FontSlantItalic
   FontSlantOblique
-} derive(Eq, @debug.Debug)
+}
 pub fn FontSlant::equal(Self, Self) -> Bool
 pub fn FontSlant::not_equal(Self, Self) -> Bool
 pub fn FontSlant::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum FontWeight {
   FontWeightNormal
   FontWeightBold
-} derive(Eq, @debug.Debug)
+}
 pub fn FontWeight::equal(Self, Self) -> Bool
 pub fn FontWeight::not_equal(Self, Self) -> Bool
 pub fn FontWeight::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Format {
   Argb32
   Rgb24
@@ -439,29 +452,31 @@ pub(all) enum Format {
   Rgb30
   Rgb96F
   Rgba128F
-} derive(Eq, @debug.Debug)
+}
 pub fn Format::equal(Self, Self) -> Bool
 pub fn Format::not_equal(Self, Self) -> Bool
 pub fn Format::stride_for_width(Self, Int32) -> Int32
 pub fn Format::stride_for_width_raw(Int32, Int32) -> Int32
 pub fn Format::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum HintMetrics {
   HintMetricsDefault
   HintMetricsOff
   HintMetricsOn
-} derive(Eq, @debug.Debug)
+}
 pub fn HintMetrics::equal(Self, Self) -> Bool
 pub fn HintMetrics::not_equal(Self, Self) -> Bool
 pub fn HintMetrics::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum HintStyle {
   HintStyleDefault
   HintStyleNone
   HintStyleSlight
   HintStyleMedium
   HintStyleFull
-} derive(Eq, @debug.Debug)
+}
 pub fn HintStyle::equal(Self, Self) -> Bool
 pub fn HintStyle::not_equal(Self, Self) -> Bool
 pub fn HintStyle::to_repr(Self) -> @debug.Repr
@@ -473,20 +488,22 @@ pub fn ImageData::length(Self) -> Int32 raise CairoError
 pub fn ImageData::set(Self, Int32, Byte) -> Unit raise CairoError
 pub fn ImageData::status(Self) -> Status
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LineCap {
   LineCapButt
   LineCapRound
   LineCapSquare
-} derive(Eq, @debug.Debug)
+}
 pub fn LineCap::equal(Self, Self) -> Bool
 pub fn LineCap::not_equal(Self, Self) -> Bool
 pub fn LineCap::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum LineJoin {
   LineJoinMiter
   LineJoinRound
   LineJoinBevel
-} derive(Eq, @debug.Debug)
+}
 pub fn LineJoin::equal(Self, Self) -> Bool
 pub fn LineJoin::not_equal(Self, Self) -> Bool
 pub fn LineJoin::to_repr(Self) -> @debug.Repr
@@ -504,6 +521,7 @@ pub fn MappedImageSurface::status(Self) -> Status
 pub fn MappedImageSurface::unmap(Self) -> Unit raise CairoError
 pub fn[T] MappedImageSurface::with_unmapped(Self, () -> T raise CairoError) -> T raise CairoError
 
+#derive(Eq, @debug.Debug)
 pub struct Matrix {
   xx : Double
   yx : Double
@@ -511,7 +529,7 @@ pub struct Matrix {
   yy : Double
   x0 : Double
   y0 : Double
-} derive(Eq, @debug.Debug)
+}
 #alias("_[_]")
 pub fn Matrix::at(Self, Int32) -> Double raise CairoError
 pub fn Matrix::component(Self, Int32) -> Double raise CairoError
@@ -531,6 +549,7 @@ pub fn Matrix::transform_point(Self, Double, Double) -> (Double, Double)
 pub fn Matrix::translate(Self, Double, Double) -> Self
 pub impl Mul for Matrix
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Operator {
   OperatorClear
   OperatorSource
@@ -561,11 +580,12 @@ pub(all) enum Operator {
   OperatorHslSaturation
   OperatorHslColor
   OperatorHslLuminosity
-} derive(Eq, @debug.Debug)
+}
 pub fn Operator::equal(Self, Self) -> Bool
 pub fn Operator::not_equal(Self, Self) -> Bool
 pub fn Operator::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PDFMetadata {
   PdfMetadataTitle
   PdfMetadataAuthor
@@ -574,14 +594,15 @@ pub(all) enum PDFMetadata {
   PdfMetadataCreator
   PdfMetadataCreateDate
   PdfMetadataModDate
-} derive(Eq, @debug.Debug)
+}
 pub fn PDFMetadata::equal(Self, Self) -> Bool
 pub fn PDFMetadata::not_equal(Self, Self) -> Bool
 pub fn PDFMetadata::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct PDFOutlineFlagSet {
   bits : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn PDFOutlineFlagSet::add(Self, PDFOutlineFlags) -> Self
 pub fn PDFOutlineFlagSet::bits(Self) -> Int32
 pub fn PDFOutlineFlagSet::combine(ArrayView[PDFOutlineFlags]) -> Self
@@ -593,22 +614,24 @@ pub fn PDFOutlineFlagSet::not_equal(Self, Self) -> Bool
 pub fn PDFOutlineFlagSet::of(PDFOutlineFlags) -> Self
 pub fn PDFOutlineFlagSet::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PDFOutlineFlags {
   PdfOutlineOpen
   PdfOutlineBold
   PdfOutlineItalic
-} derive(Eq, @debug.Debug)
+}
 pub fn PDFOutlineFlags::bits(Self) -> Int32
 pub fn PDFOutlineFlags::equal(Self, Self) -> Bool
 pub fn PDFOutlineFlags::not_equal(Self, Self) -> Bool
 pub fn PDFOutlineFlags::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PDFVersion {
   PdfVersion1_4
   PdfVersion1_5
   PdfVersion1_6
   PdfVersion1_7
-} derive(Eq, @debug.Debug)
+}
 pub fn PDFVersion::equal(Self, Self) -> Bool
 pub fn PDFVersion::not_equal(Self, Self) -> Bool
 pub fn PDFVersion::supported() -> Array[Self] raise CairoError
@@ -616,10 +639,11 @@ pub fn PDFVersion::to_repr(Self) -> @debug.Repr
 pub fn PDFVersion::to_string(Self) -> String raise CairoError
 pub fn PDFVersion::to_string_raw(Int32) -> String raise CairoError
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PSLevel {
   PsLevel2
   PsLevel3
-} derive(Eq, @debug.Debug)
+}
 pub fn PSLevel::equal(Self, Self) -> Bool
 pub fn PSLevel::not_equal(Self, Self) -> Bool
 pub fn PSLevel::supported() -> Array[Self] raise CairoError
@@ -646,22 +670,24 @@ pub impl Compare for Path
 pub impl Eq for Path
 pub impl Hash for Path
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PathDataType {
   PathMoveTo
   PathLineTo
   PathCurveTo
   PathClosePath
-} derive(Eq, @debug.Debug)
+}
 pub fn PathDataType::equal(Self, Self) -> Bool
 pub fn PathDataType::not_equal(Self, Self) -> Bool
 pub fn PathDataType::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum PathSegment {
   PathSegmentMoveTo(Double, Double)
   PathSegmentLineTo(Double, Double)
   PathSegmentCurveTo(Double, Double, Double, Double, Double, Double)
   PathSegmentClosePath
-} derive(Eq, @debug.Debug)
+}
 pub fn PathSegment::components(Self) -> (PathDataType, Array[Double])
 pub fn PathSegment::coordinates(Self) -> Array[Double]
 pub fn PathSegment::data_type(Self) -> PathDataType
@@ -727,12 +753,13 @@ pub fn Pattern::status(Self) -> Status
 pub impl Eq for Pattern
 pub impl Hash for Pattern
 
+#derive(Eq, Hash, @debug.Debug)
 pub struct Rectangle {
   x : Double
   y : Double
   width : Double
   height : Double
-} derive(Eq, Hash, @debug.Debug)
+}
 #alias("_[_]")
 pub fn Rectangle::at(Self, Int32) -> Double raise CairoError
 pub fn Rectangle::component(Self, Int32) -> Double raise CairoError
@@ -744,12 +771,13 @@ pub fn Rectangle::new(Double, Double, Double, Double) -> Self
 pub fn Rectangle::not_equal(Self, Self) -> Bool
 pub fn Rectangle::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct RectangleInt {
   x : Int32
   y : Int32
   width : Int32
   height : Int32
-} derive(Eq, @debug.Debug)
+}
 pub fn RectangleInt::component(Self, Int32) -> Int32 raise CairoError
 pub fn RectangleInt::components(Self) -> (Int32, Int32, Int32, Int32)
 pub fn RectangleInt::equal(Self, Self) -> Bool
@@ -782,15 +810,17 @@ pub fn Region::xor(Self, Self) -> Self raise CairoError
 pub fn Region::xor_rectangle(Self, RectangleInt) -> Self raise CairoError
 pub impl Eq for Region
 
+#derive(Eq, @debug.Debug)
 pub(all) enum RegionOverlap {
   RegionOverlapIn
   RegionOverlapOut
   RegionOverlapPart
-} derive(Eq, @debug.Debug)
+}
 pub fn RegionOverlap::equal(Self, Self) -> Bool
 pub fn RegionOverlap::not_equal(Self, Self) -> Bool
 pub fn RegionOverlap::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SVGUnit {
   SvgUnitUser
   SvgUnitEm
@@ -802,15 +832,16 @@ pub(all) enum SVGUnit {
   SvgUnitPt
   SvgUnitPc
   SvgUnitPercent
-} derive(Eq, @debug.Debug)
+}
 pub fn SVGUnit::equal(Self, Self) -> Bool
 pub fn SVGUnit::not_equal(Self, Self) -> Bool
 pub fn SVGUnit::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SVGVersion {
   SvgVersion1_1
   SvgVersion1_2
-} derive(Eq, @debug.Debug)
+}
 pub fn SVGVersion::equal(Self, Self) -> Bool
 pub fn SVGVersion::not_equal(Self, Self) -> Bool
 pub fn SVGVersion::supported() -> Array[Self] raise CairoError
@@ -838,14 +869,16 @@ pub fn ScaledFont::text_to_glyphs_only(Self, Double, Double, String) -> Array[@g
 pub impl Eq for ScaledFont
 pub impl Hash for ScaledFont
 
+#derive(Eq, @debug.Debug)
 pub(all) enum ScriptMode {
   ScriptModeAscii
   ScriptModeBinary
-} derive(Eq, @debug.Debug)
+}
 pub fn ScriptMode::equal(Self, Self) -> Bool
 pub fn ScriptMode::not_equal(Self, Self) -> Bool
 pub fn ScriptMode::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum Status {
   Success
   NoMemory
@@ -893,20 +926,21 @@ pub(all) enum Status {
   DwriteError
   SvgFontError
   LastStatus
-} derive(Eq, @debug.Debug)
+}
 pub fn Status::equal(Self, Self) -> Bool
 pub fn Status::is_success(Self) -> Bool
 pub fn Status::message(Self) -> String
 pub fn Status::not_equal(Self, Self) -> Bool
 pub fn Status::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SubpixelOrder {
   SubpixelDefault
   SubpixelRgb
   SubpixelBgr
   SubpixelVrgb
   SubpixelVbgr
-} derive(Eq, @debug.Debug)
+}
 pub fn SubpixelOrder::equal(Self, Self) -> Bool
 pub fn SubpixelOrder::not_equal(Self, Self) -> Bool
 pub fn SubpixelOrder::to_repr(Self) -> @debug.Repr
@@ -1006,14 +1040,16 @@ pub fn Surface::write_to_png_stream(Self, (Bytes) -> Status) -> Unit raise Cairo
 pub impl Eq for Surface
 pub impl Hash for Surface
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SurfaceObserverMode {
   SurfaceObserverNormal
   SurfaceObserverRecordOperations
-} derive(Eq, @debug.Debug)
+}
 pub fn SurfaceObserverMode::equal(Self, Self) -> Bool
 pub fn SurfaceObserverMode::not_equal(Self, Self) -> Bool
 pub fn SurfaceObserverMode::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum SurfaceType {
   SurfaceTypeImage
   SurfaceTypePdf
@@ -1040,15 +1076,16 @@ pub(all) enum SurfaceType {
   SurfaceTypeSkia
   SurfaceTypeSubsurface
   SurfaceTypeCogl
-} derive(Eq, @debug.Debug)
+}
 pub fn SurfaceType::equal(Self, Self) -> Bool
 pub fn SurfaceType::not_equal(Self, Self) -> Bool
 pub fn SurfaceType::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, Hash, @debug.Debug)
 pub struct TextCluster {
   num_bytes : Int32
   num_glyphs : Int32
-} derive(Eq, Hash, @debug.Debug)
+}
 #alias("_[_]")
 pub fn TextCluster::at(Self, Int32) -> Int32 raise CairoError
 pub fn TextCluster::component(Self, Int32) -> Int32 raise CairoError
@@ -1060,14 +1097,16 @@ pub fn TextCluster::new(Int32, Int32) -> Self
 pub fn TextCluster::not_equal(Self, Self) -> Bool
 pub fn TextCluster::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub(all) enum TextClusterFlags {
   TextClusterNone
   TextClusterBackward
-} derive(Eq, @debug.Debug)
+}
 pub fn TextClusterFlags::equal(Self, Self) -> Bool
 pub fn TextClusterFlags::not_equal(Self, Self) -> Bool
 pub fn TextClusterFlags::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, Hash, @debug.Debug)
 pub struct TextExtents {
   x_bearing : Double
   y_bearing : Double
@@ -1075,7 +1114,7 @@ pub struct TextExtents {
   height : Double
   x_advance : Double
   y_advance : Double
-} derive(Eq, Hash, @debug.Debug)
+}
 #alias("_[_]")
 pub fn TextExtents::at(Self, Int32) -> Double raise CairoError
 pub fn TextExtents::component(Self, Int32) -> Double raise CairoError
@@ -1087,11 +1126,12 @@ pub fn TextExtents::new(Double, Double, Double, Double, Double, Double) -> Self
 pub fn TextExtents::not_equal(Self, Self) -> Bool
 pub fn TextExtents::to_repr(Self) -> @debug.Repr
 
+#derive(Eq, @debug.Debug)
 pub struct TextGlyphRun {
   glyphs : Array[@glyph.Glyph]
   clusters : Array[TextCluster]
   flags : TextClusterFlags
-} derive(Eq, @debug.Debug)
+}
 pub fn TextGlyphRun::components(Self) -> (Array[@glyph.Glyph], Array[TextCluster], TextClusterFlags)
 pub fn TextGlyphRun::equal(Self, Self) -> Bool
 pub fn TextGlyphRun::new(Array[@glyph.Glyph], Array[TextCluster], TextClusterFlags) -> Self

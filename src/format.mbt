@@ -7,6 +7,7 @@ pub const FORMAT_INVALID : Int32 = -1
 ///
 /// Float formats require a Cairo build that supports them. Use
 /// `stride_for_width` to obtain Cairo's required row stride.
+#derive(Eq, Debug)
 pub(all) enum Format {
   Argb32 = 0
   Rgb24 = 1
@@ -16,7 +17,7 @@ pub(all) enum Format {
   Rgb30 = 5
   Rgb96F = 6
   Rgba128F = 7
-} derive(Eq, Debug)
+}
 
 ///|
 fn format_from_raw(raw : Int32) -> Format raise CairoError {

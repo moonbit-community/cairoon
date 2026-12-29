@@ -1,10 +1,11 @@
 ///|
+#derive(Debug)
 enum RegionPropertyOperation {
   RegionPropertyUnion
   RegionPropertyIntersect
   RegionPropertySubtract
   RegionPropertyXor
-} derive(Debug)
+}
 
 ///|
 fn region_property_operation_name(

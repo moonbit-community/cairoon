@@ -121,7 +121,6 @@ REQUIRED_TEXT_MARKERS = {
         'supported_targets = "native"',
         '"moonbitlang/x@',
         '"--moonbit-unstable-prebuild": "scripts/build/cairo_config.py"',
-        'exclude: [ "integration" ]',
     ),
     "CHANGELOG.md": ("# Changelog",),
     "README.md": ("temporarily unstable",),
